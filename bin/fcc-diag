@@ -175,7 +175,7 @@ def main():
     print(f"  providers   {', '.join(keys) or '—'}   concurrency {conc}   read-timeout {env.get('HTTP_READ_TIMEOUT', '120')}s")
 
     rows = running_workers()
-    print(f"  load        {len(rows)} worker fut (limit {conc} párhuzamos kérés)"
+    print(f"  load        {len(rows)} worker fut (szolgáltatónként {conc} párhuzamos kérés)"
           + (c("  ← sorban állnak", "33") if len(rows) > int(conc) else ""))
     for name, sess, el in rows:
         print(f"              ◯ {name:<14} session {sess}  {el // 60}m {el % 60}s")

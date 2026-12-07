@@ -8,12 +8,23 @@ Claude session as planner and verifier.
   worker on the best healthy free model.
 - **Auto routing:** `fcc-diag --auto` probes every model at its provider and routes to the
   healthy ones; each worker in a swarm gets a different model/provider.
-- **Auto takeover:** a free worker that fails, stalls (150 s silence), times out or "finishes"
-  without real tool calls is re-run on Claude, with a handoff note of what it already did.
+- **Fallback chain:** a free worker that fails, stalls (150 s silence), times out or "finishes"
+  without real tool calls is first moved to **another free model**, then to Claude — each time
+  with a handoff note of what it already did.
+- **Per-provider slots:** FCC limits concurrency per provider, so fcc-worker does too
+  (NVIDIA 3, OpenRouter 4, Cerebras 1 by default; a provider answering mostly 429 gets fewer).
+  A worker whose provider is full moves to a model on a provider with room; only when all are
+  full does it wait in a queue (`⏳ sorban vár`) instead of stalling inside the server.
 - **Live HUD:** in the Claude Code status line and in tmux (`prefix + F`): model, tool count,
-  time, and the last steps of every worker (`✓ olvas foo.ts` … `▸ gondolkodik 3s`).
+  time, and the last steps of every worker (`✓ olvas foo.ts` … `▸ gondolkodik 3s · „…"`), with
+  the live thinking text and the provider state while waiting (`· nvidia_nim 429 → újrapróba 8.9s`).
+- **Stall diagnosis:** when a worker stalls, the server log of that window is analysed
+  (per-provider 429 / 5xx / timeouts, overload), shown in the HUD (`⚕ váltás oka: …`) and the
+  failing model is kept out of rotation for 10 minutes.
 - **Free review:** `fcc-worker review -d <worktree> -b <base>` ends with `VERDICT: CLEAN|BLOCKED`.
 - **Skill:** say *"free swarm: …"* (or *"ingyenes swarmmal …"*) in Claude Code.
+
+![Claude Code status line with the free swarm HUD](assets/hud.svg)
 
 No API keys are stored in this repo. The installer asks for yours (or reads them from the
 environment) and writes them only to `~/.fcc/.env`.
@@ -61,6 +72,17 @@ in a worktree or scratch dir. A denied call never fails the task: the worker get
 continues with another tool, and the count is recorded.
 Workers never get `--dangerously-skip-permissions`, never commit or push, and cannot spawn
 agents.
+
+## Screens
+
+**`fcc-worker top`** — every worker of every session, refreshed each second (tmux: `prefix + F`):
+
+![fcc-worker top](assets/top.svg)
+
+**`fcc-worker diag`** — server, load, errors and a live probe of every free model; `--auto`
+routes to the healthy ones:
+
+![fcc-worker diag](assets/diag.svg)
 
 ## How it works
 

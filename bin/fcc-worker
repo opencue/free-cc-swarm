@@ -67,25 +67,15 @@ cmd_run() {
   if [ -n "$model_override" ]; then
     model="$model_override"
   else
-    local cache="${FCC_DIAG_CACHE:-$HOME/.fcc/diag.json}"
-    if [ -f "$cache" ] && [ -r "$cache" ]; then
-      local healthy ts now
-      healthy=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(" ".join(d.get("healthy",[])))' "$cache" 2>/dev/null || true)
-      ts=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("ts",0))' "$cache" 2>/dev/null || echo 0)
-      now=$(date +%s)
-      if [ -n "$healthy" ] && [ "$((now - ts))" -le 1800 ]; then
-        local running=0 w2
-        for w2 in "$ROOT"/*/; do is_running "${w2%/}" && running=$((running + 1)); done
-        healthy=$(python3 -c 'import json,sys,time
-try: cool=json.load(open(sys.argv[1]))
-except Exception: cool={}
-ms=sys.argv[2].split(); ok=[m for m in ms if cool.get(m,0)<time.time()]
-print(" ".join(ok or ms))' "$HOME/.fcc/cooldown.json" "$healthy" 2>/dev/null || echo "$healthy")
-        local arr=($healthy)
-        if [ ${#arr[@]} -gt 0 ]; then
-          model="${arr[$((running % ${#arr[@]}))]}"
-        fi
-      fi
+    local cands running=0 w2
+    cands=$(candidates)
+    if [ -n "$cands" ]; then
+      for w2 in "$ROOT"/*/; do is_running "${w2%/}" && running=$((running + 1)); done
+      local arr=($cands)
+      # round-robin over the ok models only; limited ones join when nothing ok is left
+      local okn; okn=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for m in sys.argv[2:] if d["states"][m]["state"]=="ok"))' "${FCC_DIAG_CACHE:-$HOME/.fcc/diag.json}" "${arr[@]}" 2>/dev/null || echo 0)
+      [ "${okn:-0}" -ge 2 ] && arr=("${arr[@]:0:$okn}")
+      model="${arr[$((running % ${#arr[@]}))]}"
     fi
   fi
 
@@ -104,7 +94,7 @@ cmd_exec() {
   model=$(meta_get "$w" model); takeover=$(meta_get "$w" takeover); kind=$(meta_get "$w" kind)
   adddir=$(meta_get "$w" adddir)
   echo $$ > "$w/pid"
-  trap 'tmux_update' EXIT
+  trap 'rm -f "$w/active" "$w/queued"; tmux_update' EXIT
   tmux_update
   cd "$dir"
   set +e
@@ -112,6 +102,11 @@ cmd_exec() {
   [ "$model" = claude ] && lane=claude
   if [ "$lane" = fcc ] && [ "$takeover" != off ] && free_all_down; then
     lane=claude; meta_set "$w" takeover_reason nofree
+  fi
+  if [ "$lane" = fcc ] && ! claim_slot "$w"; then echo 130 > "$w/exit"; return; fi
+  model=$(meta_get "$w" model)
+  if [ "$lane" = fcc ] && [ -f "$w/ctl.takeover" ]; then  # taken over while queued
+    rm -f "$w/ctl.takeover"; lane=claude; meta_set "$w" phase claude; meta_set "$w" takeover_reason manual
   fi
   [ "$lane" = claude ] && meta_set "$w" phase claude
   run_attempt "$w" "$lane" "$timeout" "$model" "$allow" "$adddir"; reason=$ATTEMPT_REASON
@@ -122,7 +117,22 @@ cmd_exec() {
   if [ "$lane" = fcc ] && [ -n "$reason" ] && [ "$reason" != stopped ]; then
     case "$reason" in stalled|timeout|failed|notools) stall_diag "$w" "$reason" ;; esac
   fi
+  # Another free model first (FCC_FREE_RETRIES, default 1), then Claude.
+  local tries=${FCC_FREE_RETRIES:-1} used="$model" next
+  while [ "$lane" = fcc ] && [ "$tries" -gt 0 ] && [ "$takeover" != off ] &&
+        case "$reason" in stalled|timeout|failed|notools) true ;; *) false ;; esac; do
+    tries=$((tries - 1))
+    next=$(candidates $used | awk '{print $1}')
+    [ -n "$next" ] || break
+    mv -f "$w/out.json" "$w/fcc.json" 2>/dev/null
+    handoff "$w" "$reason" > "$w/handoff.txt"
+    meta_set "$w" switched_from "$(meta_get "$w" model) ($reason)"
+    meta_set "$w" model "$next"; model=$next; used="$used $next"
+    run_attempt "$w" fcc "$timeout" "$next" "$allow" "$adddir"; reason=$ATTEMPT_REASON
+    case "$reason" in stalled|timeout|failed|notools) stall_diag "$w" "$reason" ;; esac
+  done
   if [ "$lane" = fcc ] && [ -n "$reason" ] && [ "$reason" != stopped ] && [ "$takeover" != off ]; then
+    rm -f "$w/active"
     mv -f "$w/out.json" "$w/fcc.json" 2>/dev/null
     meta_set "$w" phase claude
     meta_set "$w" takeover_reason "$reason"
@@ -170,7 +180,7 @@ End with a short report: files changed, commands run, what is verified, what is 
   fi
   : > "$w/out.json"
   local task; task=$(cat "$w/prompt.txt")
-  [ "$lane" = claude ] && [ -s "$w/handoff.txt" ] && task="$task
+  [ -s "$w/handoff.txt" ] && task="$task
 
 $(cat "$w/handoff.txt")"
   setsid "${lane_env[@]}" "$bin" -p "$task" \
@@ -258,8 +268,8 @@ good = mine.get("200", 0)
 if bad and bad >= good:
     verdict = f"{prov} korlátoz/hibázik ({', '.join(f'{k}×{v}' for k, v in mine.most_common(3))})"
     cool = True
-elif int(running) > conc:
-    verdict = f"sorban állt ({running} worker / {conc} párhuzamos)"
+elif sum(1 for d in os.listdir(os.path.dirname(w)) if os.path.exists(os.path.join(os.path.dirname(w), d, "active")) and not os.path.exists(os.path.join(os.path.dirname(w), d, "exit")) and open(os.path.join(os.path.dirname(w), d, "meta")).read().count(f"model={prov}/")) > conc:
+    verdict = f"{prov} túlterhelt (több worker, mint {conc} hely)"
     cool = False
 elif timeouts:
     verdict = f"szolgáltató időtúllépés ×{timeouts}"
@@ -338,6 +348,96 @@ sys.exit(0 if time.time()-d.get("ts",0)<1800 and not d.get("healthy") else 1)' \
 
 meta_get() { sed -n "s/^$2=//p" "$1/meta" 2>/dev/null | tail -1; }
 meta_set() { printf '%s=%s\n' "$2" "$3" >> "$1/meta"; }
+
+# Free models worth trying, best first: ok > slow > limited (429 is temporary; FCC's own
+# fallback chain absorbs it), never down / bad-output / cooling down. Args: models to skip.
+candidates() {
+  python3 - "${FCC_DIAG_CACHE:-$HOME/.fcc/diag.json}" "$HOME/.fcc/cooldown.json" "$@" <<'PY' 2>/dev/null
+import json, sys, time
+cache, coolf, skip = sys.argv[1], sys.argv[2], set(sys.argv[3:])
+try: d = json.load(open(cache))
+except Exception: sys.exit(0)
+if time.time() - d.get("ts", 0) > 1800: sys.exit(0)
+try: cool = json.load(open(coolf))
+except Exception: cool = {}
+rank = {"ok": 0, "slow": 1, "limited": 2}
+order = d.get("ranked") or list(d.get("states", {}))
+st = d.get("states", {})
+ms = [m for m in order if (st.get(m) or {}).get("state") in rank and m not in skip and cool.get(m, 0) < time.time()]
+ms.sort(key=lambda m: rank[st[m]["state"]])
+print(" ".join(ms))
+PY
+}
+
+# Cap on running free workers PER PROVIDER across all sessions (FCC_MAX_WORKERS, default =
+# the server's PROVIDER_MAX_CONCURRENCY, which FCC also applies per provider). A worker whose
+# provider is full moves to a model on a provider with room; only when every provider is
+# full does it wait ("queued") instead of piling up in the server queue and looking stalled.
+max_workers() {
+  local n=${FCC_MAX_WORKERS:-$(sed -n 's/^PROVIDER_MAX_CONCURRENCY=//p' "$HOME/.fcc/.env" 2>/dev/null | tail -1)}
+  [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt 0 ] && echo "$n" || echo 4
+}
+# Slots per provider. Defaults follow what the free tiers bear for Claude Code traffic
+# (one request per tool step): nvidia_nim 3, open_router 4, cerebras 1 (5 req/min).
+# Override: FCC_MAX_NVIDIA_NIM / FCC_MAX_OPEN_ROUTER / FCC_MAX_CEREBRAS, or FCC_MAX_WORKERS
+# for all. A provider that answered mostly 429 in the last minute gets 2 fewer slots (min 1).
+provider_caps() {
+  python3 - "$(max_workers)" "${FCC_MAX_WORKERS:-}" <<'PY' 2>/dev/null
+import json, os, subprocess, sys, time
+base, forced = int(sys.argv[1]), sys.argv[2]
+caps = {"nvidia_nim": 3, "open_router": 4, "cerebras": 1}
+out = {}
+st = {}
+path = os.path.expanduser("~/.fcc/serverstate.json")
+try:
+    if time.time() - os.path.getmtime(path) > 5:
+        subprocess.run([os.path.expanduser("~/.local/bin/fcc-serverstate")], capture_output=True, timeout=2)
+    st = json.load(open(path)).get("providers", {})
+except Exception:
+    pass
+for p in set(caps) | set(st):
+    n = int(forced) if forced else int(os.environ.get("FCC_MAX_" + p.upper(), caps.get(p, base)))
+    s = st.get(p) or {}
+    if s.get("429", 0) > s.get("ok", 0):
+        n = max(1, n - 2)
+    out[p] = n
+print(" ".join(f"{k}={v}" for k, v in out.items()))
+PY
+}
+
+claim_slot() {  # per-provider slots; may switch to a model on a provider with room. 1 = stopped
+  local w=$1 max d m p cands c
+  max=$(max_workers)
+  while :; do
+    [ -f "$w/ctl.stop" ] && { rm -f "$w/queued"; return 1; }
+    [ -f "$w/ctl.takeover" ] && { rm -f "$w/queued"; return 0; }  # Claude does not need a slot
+    m=$(meta_get "$w" model)
+    cands="$m $(candidates "$m")"
+    local caps; caps=$(provider_caps)
+    if c=$(
+      exec 9> "$HOME/.fcc/slots.lock"
+      flock -w 10 9 || exit 1
+      declare -A used=() cap=()
+      for kv in $caps; do cap[${kv%%=*}]=${kv#*=}; done
+      for d in "$ROOT"/*/; do
+        d=${d%/}
+        [ -f "$d/active" ] && is_running "$d" || continue
+        p=$(meta_get "$d" model); p=${p%%/*}; used[$p]=$(( ${used[$p]:-0} + 1 ))
+      done
+      for c in $cands; do
+        p=${c%%/*}
+        if [ "${used[$p]:-0}" -lt "${cap[$p]:-$max}" ]; then touch "$w/active"; echo "$c"; exit 0; fi
+      done
+      exit 1
+    ); then
+      rm -f "$w/queued"
+      [ "$c" != "$m" ] && { meta_set "$w" switched_from "$m (provider tele)"; meta_set "$w" model "$c"; }
+      return 0
+    fi
+    [ -f "$w/queued" ] || date +%s > "$w/queued"
+    sleep 3
+  done
+}
 
 is_running() { [ ! -f "$1/exit" ] && [ -f "$1/pid" ] && kill -0 "$(cat "$1/pid")" 2>/dev/null; }
 
