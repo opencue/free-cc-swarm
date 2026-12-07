@@ -8,7 +8,7 @@ Parallel Claude Code workers on free NVIDIA NIM, OpenRouter and Cerebras models,
 built on [Free Claude Code](https://github.com/Alishahryar1/free-claude-code), with Claude as the safety net.
 
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/opencue/free-swarm)](https://github.com/opencue/free-swarm/releases)
+[![Release](https://img.shields.io/github/v/release/opencue/free-cc-swarm)](https://github.com/opencue/free-cc-swarm/releases)
 [![Built on Free Claude Code](https://img.shields.io/badge/built%20on-Free%20Claude%20Code-d97757)](https://github.com/Alishahryar1/free-claude-code)
 [![Claude Code](https://img.shields.io/badge/for-Claude%20Code-8a63d2)](https://docs.anthropic.com/en/docs/claude-code)
 
@@ -34,7 +34,7 @@ session plans and checks the work. Claude only steps in when a free worker gets 
 ## Quick start
 
 ```bash
-git clone https://github.com/opencue/free-swarm && cd free-swarm && ./install.sh
+git clone https://github.com/opencue/free-cc-swarm && cd free-cc-swarm && ./install.sh
 ```
 
 Then, in Claude Code:
@@ -92,6 +92,12 @@ part: it makes Claude Code talk to free providers. free-swarm is the swarm on to
 | model and key fallback per request | routing per worker, slots, queue |
 | concurrency limit per provider | stall diagnosis, cooldown, Claude takeover |
 | Admin UI for keys and models | live HUD, messages, free review, skill, installer |
+
+## Pair it with gitguardex
+
+Running many workers at once? Use [gitguardex](https://github.com/opencue/gitguardex) to keep
+them apart. Each worker gets its own git worktree and branch, so parallel workers never edit
+the same checkout. Every change lands through a reviewed PR, and nothing goes straight to `main`.
 
 ## Honest limits
 
