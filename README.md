@@ -26,7 +26,7 @@ Claude session as planner and verifier.
 - **Language:** English by default; follows Claude Code's `language` setting (Hungarian
   supported), or force it with `FCC_LANG=en|hu`.
 
-![Claude Code status line with the free swarm HUD](assets/hud.svg)
+![Claude Code status line with the free swarm HUD](assets/hud-v2.svg)
 
 No API keys are stored in this repo. The installer asks for yours (or reads them from the
 environment) and writes them only to `~/.fcc/.env`.
@@ -79,12 +79,12 @@ agents.
 
 **`fcc-worker top`** — every worker of every session, refreshed each second (tmux: `prefix + F`):
 
-![fcc-worker top](assets/top.svg)
+![fcc-worker top](assets/top-v2.svg)
 
 **`fcc-worker diag`** — server, load, errors and a live probe of every free model; `--auto`
 routes to the healthy ones:
 
-![fcc-worker diag](assets/diag.svg)
+![fcc-worker diag](assets/diag-v2.svg)
 
 ## How it works
 
