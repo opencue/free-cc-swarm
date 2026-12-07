@@ -154,8 +154,8 @@ tool. Workers never commit, never push, and cannot spawn agents.
 <summary><b>How a model is chosen</b>: the exact order</summary>
 
 1. `-m MODEL` pins it: the worker waits for a slot on that provider and never switches.
-2. Otherwise it round-robins over the models `fcc-diag --auto` found usable. `ok` models come
-   first; `limited` (429) ones are added when fewer than two are `ok`. Models that are down or
+2. Otherwise it round-robins over the models `fcc-diag --auto` found usable. If two or more are
+   `ok`, only those are used; otherwise `slow` and `limited` (429) ones join the rotation. Models that are down or
    cooling down are skipped. The probe refreshes itself after 15 minutes.
 3. If the provider has no free slot, the worker moves to a provider with room. If none has
    room, it queues.
