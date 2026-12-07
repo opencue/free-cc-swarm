@@ -112,13 +112,13 @@ cmd_exec() {
   fi
   [ "$lane" = claude ] && meta_set "$w" phase claude
   run_attempt "$w" "$lane" "$timeout" "$model" "$allow" "$adddir"; reason=$ATTEMPT_REASON
-  [ "$lane" = fcc ] && case "$reason" in stalled|timeout|failed|notools) stall_diag "$w" "$reason" ;; esac
+  [ "$lane" = fcc ] && case "$reason" in stalled|timeout|failed|notools|nowrites) stall_diag "$w" "$reason" ;; esac
   # Another free model first (FCC_FREE_RETRIES, default 1; not for a pinned -m model), then Claude.
   local tries=${FCC_FREE_RETRIES:-1} used="$model" next
   [[ "$tries" =~ ^[0-9]+$ ]] || tries=1
   [ "$(meta_get "$w" pinned)" = 1 ] && tries=0
   while [ "$lane" = fcc ] && [ "$tries" -gt 0 ] && [ "$takeover" != off ] &&
-        case "$reason" in stalled|timeout|failed|notools) true ;; *) false ;; esac; do
+        case "$reason" in stalled|timeout|failed|notools|nowrites) true ;; *) false ;; esac; do
     tries=$((tries - 1))
     next=$(candidates $used | awk '{print $1}')
     [ -n "$next" ] || break
@@ -133,7 +133,7 @@ cmd_exec() {
     fi
     model=$(meta_get "$w" model)
     run_attempt "$w" fcc "$timeout" "$model" "$allow" "$adddir"; reason=$ATTEMPT_REASON
-    case "$reason" in stalled|timeout|failed|notools) stall_diag "$w" "$reason" ;; esac
+    case "$reason" in stalled|timeout|failed|notools|nowrites) stall_diag "$w" "$reason" ;; esac
   done
   # Review: a BLOCKED (or verdict-less) free review is confirmed by Claude — after any retry.
   if [ "$lane" = fcc ] && [ -z "$reason" ] && [ "$kind" = review ] && ! review_clean "$w"; then
@@ -201,6 +201,7 @@ End with a short report: files changed, commands run, what is verified, what is 
   [ -s "$w/handoff.txt" ] && task="$task
 
 $(cat "$w/handoff.txt")"
+  touch "$w/start.mark"   # files newer than this were written by this attempt
   rm -f "$w/in.fifo"; mkfifo "$w/in.fifo"
   setsid "${lane_env[@]}" "$bin" -p \
     --append-system-prompt "$preamble" \
@@ -255,6 +256,11 @@ $(cat "$w/handoff.txt")"
     if [ "$ATTEMPT_CODE" -ne 0 ] || [ "$rc" -eq 1 ]; then ATTEMPT_REASON=failed
     elif [ "$rc" -eq 2 ]; then meta_set "$w" denied_calls "$(grep -a '"type":"result"' "$w/out.json" | tail -1 | python3 -c 'import json,sys; print(len(json.loads(sys.stdin.read()).get("permission_denials") or []))' 2>/dev/null)"
     elif [ "$rc" -eq 3 ]; then ATTEMPT_REASON=notools; fi
+    # A free write task that reports "done" without changing anything made it up.
+    if [ -z "$ATTEMPT_REASON" ] && [ "$lane" = fcc ] && [ "${FCC_REQUIRE_WRITES:-1}" != 0 ] &&
+       [ "${allow#*Write}" != "$allow" ] && [ "$(meta_get "$w" kind)" != review ] && ! wrote_files "$w"; then
+      ATTEMPT_REASON=nowrites
+    fi
   fi
   printf '%s lane=%s reason=%s code=%s\n' "$(date +%T)" "$lane" "${ATTEMPT_REASON:-ok}" "$ATTEMPT_CODE" >> "$w/attempts.log"
 }
@@ -326,7 +332,7 @@ elif not mine:
     cool = True
 else:
     verdict = "a modell lassú/elakadt, a szolgáltató válaszolt"
-    cool = reason in ("stalled", "notools")
+    cool = reason in ("stalled", "notools", "nowrites")
 path = os.path.join(home, "cooldown.json")
 try: d = json.load(open(path))
 except Exception: d = {}
@@ -393,6 +399,13 @@ if d.get("permission_denials"): sys.exit(2)
 calls=sum(1 for l in lines for e in [json.loads(l)] if e.get("type")=="assistant"
           for b in (e.get("message") or {}).get("content") or [] if b.get("type")=="tool_use")
 sys.exit(3 if calls==0 else 0)' "$1" 2>/dev/null
+}
+
+# Did this attempt change anything? A write-tool call, or any file under the task dir
+# (not node_modules/.git) newer than the attempt's start mark.
+wrote_files() {
+  grep -aqE '"type":"tool_use","id":"[^"]*","name":"(Edit|Write|MultiEdit|NotebookEdit)"' "$1/out.json" 2>/dev/null && return 0
+  [ -n "$(find . \( -name node_modules -o -name .git \) -prune -o -type f -newer "$1/start.mark" -print -quit 2>/dev/null)" ]
 }
 
 # True when a fresh diag cache (<30 min) says no free model is healthy.

@@ -59,7 +59,7 @@ rate drops below ~95%.
    - `-m claude` runs that worker on real Claude (mixed swarm); `-m <provider/model>` pins a
      free model; default is round-robin over the healthy models.
    - **Automatic Claude takeover**: a free worker that times out, goes silent for 150 s
-     (`FCC_STALL`), fails, hits a denied tool, or claims done without a real tool call is
+     (`FCC_STALL`), fails, hits a denied tool, claims done without a real tool call, or (write task) claims done but changed no file is
      re-run on Claude automatically (`-F off` disables). The HUD shows "Claude átvette (…)".
    - Never pass or ask for `--dangerously-skip-permissions`.
    - `-t`: 600 for small tasks, 900–1200 for larger ones.

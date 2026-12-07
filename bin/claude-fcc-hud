@@ -23,7 +23,7 @@ QUIET_WARN = 90  # seconds without a new stream event → show a stall warning
 VERBS = {"Read": "olvas", "Edit": "ír", "MultiEdit": "ír", "Write": "ír", "NotebookEdit": "ír",
          "Bash": "futtat", "Grep": "keres", "Glob": "keres", "WebFetch": "web", "WebSearch": "web",
          "TodoWrite": "tervez"}
-REASONS = {"timeout": "időtúllépés", "stalled": "elakadt", "failed": "hiba", "review": "review-ellenőrzés", "nofree": "nincs élő ingyenes modell", "denied": "tiltott eszköz", "notools": "nem hívott eszközt", "manual": "kézi átvétel"}
+REASONS = {"timeout": "időtúllépés", "stalled": "elakadt", "failed": "hiba", "review": "review-ellenőrzés", "nofree": "nincs élő ingyenes modell", "denied": "tiltott eszköz", "notools": "nem hívott eszközt", "nowrites": "nem írt fájlt", "manual": "kézi átvétel"}
 
 try:
     session = json.load(sys.stdin).get("session_id")
@@ -95,6 +95,7 @@ EN = [  # Hungarian source text -> English (longest first)
     ("Claude átvette", "Claude took over"),
     ("review-ellenőrzés", "review check"),
     ("nem hívott eszközt", "no tool calls"),
+    ("nem írt fájlt", "wrote no files"),
     ("tiltott eszköz", "denied tool"),
     ("kézi átvétel", "manual"),
     ("időtúllépés", "timeout"),
