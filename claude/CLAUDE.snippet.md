@@ -10,7 +10,7 @@ workers on free models (NVIDIA NIM, OpenRouter, Cerebras), with automatic fallba
   scratch dir). Models are routed round-robin over the healthy ones (`fcc-diag --auto`).
 - A free worker that fails, stalls 150 s or does no real work is handed to Claude automatically,
   with a handoff note of what it already did (`-F off` disables). `-m claude` = real Claude worker.
-- Control: `fcc-worker status|top|result <id>|log <id>|stop <id|all>|takeover <id|all>|retry <id> [-m claude]|clean|diag`.
+- Control: `fcc-worker status|top|result <id>|log <id>|stop <id|all>|takeover <id|all>|msg <id|all> "text"|retry <id> [-m claude]|clean|diag`.
 - Max 4 workers at once, disjoint files per worker, never edit in a repo's primary checkout.
   A worker's "done" is a claim: read its diff and run the check yourself.
 - Free review: `fcc-worker review -d <worktree> -b <base> [-f <focus>]` (ends with VERDICT: CLEAN|BLOCKED).

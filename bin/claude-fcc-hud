@@ -170,6 +170,14 @@ def _lines(text):
 
 
 def describe(block):
+    """describe_() that never breaks the whole HUD on a malformed tool input from a free model."""
+    try:
+        return describe_(block)
+    except Exception:
+        return "eszközt hív: " + str(block.get("name") or "?") if isinstance(block, dict) else "?"
+
+
+def describe_(block):
     """One-line summary of a tool call: what exactly it touches, and how much."""
     kind = block.get("type")
     if kind == "thinking":
@@ -354,7 +362,7 @@ def activity(log, model=None):
                     body = b.get("content")
                     body = " ".join(x.get("text", "") for x in body if isinstance(x, dict)) if isinstance(body, list) else str(body or "")
                     m = re.search(r"[Ee]xit code (\d+)", body)
-                    why = f" (exit {m.group(1)})" if m else (" (tiltva)" if "permission" in body.lower() or "denied" in body.lower() else " (hiba)")
+                    why = f" (exit {m.group(1)})" if m else (" (tiltva)" if re.search(r"requested permissions? to use|haven't granted|not in the allowed tools", body, re.I) else " (hiba)")
                     for i in range(len(steps) - 1, -1, -1):
                         if steps[i].startswith("végrehajtja: "):
                             steps[i] = "✗ " + steps[i] + why
@@ -467,8 +475,14 @@ if ROOT.is_dir():
             act, tools, quiet = ["régi formátum — csak a végén látszik"], "?", 0.0
         else:
             act, tools, quiet, think, text = activity(worker / "out.json", model_raw)
+        sent = ""
+        try:
+            lines = [l.strip() for l in (worker / "inbox.sent").read_text(errors="replace").splitlines() if l.strip()]
+            sent = lines[-1] if lines else ""
+        except OSError:
+            pass
         rows.append((info.get("name") or worker.name, model, phase, act, tools, quiet,
-                     time.time() - started, diag_label(info), think, text, model_raw))
+                     time.time() - started, diag_label(info), think, text, model_raw, sent))
 
 if not rows:
     sys.exit(0)
@@ -514,7 +528,7 @@ def enhance_step(step, quiet, think, text, model):
 
 
 print(paint("●", "35") + " " + paint(L(f"FCC swarm (ingyenes) · {len(rows)} fut", f"FCC swarm (free) · {len(rows)} running"), "1;35"))
-for i, (name, model, phase, act, tools, quiet, elapsed, diag, think, text, model_raw) in enumerate(rows):
+for i, (name, model, phase, act, tools, quiet, elapsed, diag, think, text, model_raw, sent) in enumerate(rows):
     last = i == len(rows) - 1
     branch, stem = ("└─", "   ") if last else ("├─", "│  ")
     dot = paint("◉", "33") if phase == "claude" else paint("◯", "35")
@@ -530,6 +544,8 @@ for i, (name, model, phase, act, tools, quiet, elapsed, diag, think, text, model
         nsteps = 4
     shown = [tr_step(x) for x in act[-nsteps:]]
     print(head)
+    if sent:
+        print(paint(stem + "✉ " + L("üzenet: ", "msg: ") + fit(sent, 40), '2'))
     if diag:
         print(paint(stem, '2') + paint('⚕ ' + fit(tr(diag), max(10, width - 12)), '33'))
     for j, step in enumerate(shown):

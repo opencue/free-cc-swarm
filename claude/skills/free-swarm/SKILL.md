@@ -88,6 +88,7 @@ running worker.
 | See every worker live (all sessions) | `fcc-worker top` — tmux: `prefix + F` popup |
 | One-shot overview | `fcc-worker status` |
 | Worker goes the wrong way / no longer needed | `fcc-worker stop <id\|all>` (no Claude takeover) |
+| Worker needs an extra instruction or a correction | `fcc-worker msg <id\|all> "text"` — delivered after its current tool call; a takeover gets it in the handoff |
 | Free model is too slow or weak for this task | `fcc-worker takeover <id\|all>` — re-runs it on Claude now |
 | Re-run a finished/stopped task | `fcc-worker retry <id> [-m claude\|<provider/model>]` |
 | Read output / debug | `fcc-worker result <id>`, `fcc-worker log <id>` |
