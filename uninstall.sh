@@ -4,7 +4,7 @@ set -u
 BIN=${FCC_BIN_DIR:-$HOME/.local/bin}; CLAUDE_DIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 systemctl --user disable --now fcc-server 2>/dev/null; rm -f "$HOME/.config/systemd/user/fcc-server.service"
 systemctl --user daemon-reload 2>/dev/null
-rm -f "$BIN"/{fcc-worker,fcc-diag,claude-fcc-hud,fcc-statusline}
+rm -f "$BIN"/{fcc-worker,fcc-diag,claude-fcc-hud,fcc-serverstate,fcc-statusline}
 rm -rf "$CLAUDE_DIR/skills/free-swarm"
 python3 - "$CLAUDE_DIR/CLAUDE.md" "$HOME/.tmux.conf" <<'PY'
 import os, re, sys

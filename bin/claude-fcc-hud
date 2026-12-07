@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import time
+import subprocess
 from pathlib import Path
 
 ROOT = Path(os.environ.get("FCC_WORKER_DIR", Path.home() / ".fcc/workers"))
@@ -101,8 +102,42 @@ def partial_target(buf):
     return clean(val, 40)
 
 
-def activity(log):
-    """(steps, tool-use count, seconds since last event) from a stream-json log tail."""
+DELTA_TAIL = 64 * 1024  # only json-parse delta lines within last 64 KiB
+
+
+def _delta_texts(log, st):
+    """Return (thinking_text, text_text) tails from delta events in last DELTA_TAIL bytes."""
+    try:
+        size = st.st_size
+        with log.open("rb") as fh:
+            fh.seek(max(0, size - DELTA_TAIL))
+            chunk = fh.read()
+    except OSError:
+        return "", ""
+    think = ""
+    text = ""
+    for raw in chunk.split(b"\n"):
+        try:
+            ev = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        e = ev.get("event")
+        if not isinstance(e, dict):
+            continue
+        d = e.get("delta")
+        if not isinstance(d, dict):
+            continue
+        if d.get("type") == "thinking_delta":
+            think = d.get("thinking", "") or ""
+        elif d.get("type") == "text_delta":
+            text = d.get("text", "") or ""
+    return think, text
+
+
+def activity(log, model=None):
+    """(steps, tool-use count, seconds since last event, thinking tail, text tail) from a stream-json log tail."""
     try:
         st = log.stat()
         quiet = time.time() - st.st_mtime
@@ -117,7 +152,7 @@ def activity(log):
                 if len(whole) > TAIL and b"\n" in data:
                     data = data.split(b"\n", 1)[1]
     except OSError:
-        return ["indul"], 0, 0.0
+        return ["indul"], 0, 0.0, "", ""
     tools = 0
     if whole:
         for raw in whole.splitlines():
@@ -176,14 +211,73 @@ def activity(log):
             push("vár a modellre")
         elif etype == "result":
             push("befejezi")
+    think, text = "", ""
+    if steps:
+        last = steps[-1]
+        if last == "gondolkodik":
+            think = _delta_texts(log, st)[0]
+        elif last == "válaszol":
+            text = _delta_texts(log, st)[1]
     if not steps and delta:
         steps.append(delta)
-    return steps or ["indul"], tools, quiet
+    return steps or ["indul"], tools, quiet, think, text
+
+
+SERVERSTATE_PATH = Path.home() / ".fcc" / "serverstate.json"
+SERVERSTATE_BIN = Path.home() / ".local/bin" / "fcc-serverstate"
+SERVERSTATE_REFRESH = 3.0  # refresh if older than this (seconds)
+
+
+def server_state(model):
+    """Return provider state string for the given model (part before first '/'), or ''."""
+    if not model:
+        return ""
+    provider = model.split("/", 1)[0]
+    state = None
+    try:
+        st = SERVERSTATE_PATH.stat()
+        if time.time() - st.st_mtime <= SERVERSTATE_REFRESH:
+            state = json.loads(SERVERSTATE_PATH.read_text())
+    except (OSError, ValueError):
+        state = None
+    if state is None:
+        if SERVERSTATE_BIN.is_file() and os.access(SERVERSTATE_BIN, os.X_OK):
+            try:
+                out = subprocess.run([str(SERVERSTATE_BIN)], capture_output=True, text=True, timeout=1)
+                if out.returncode == 0:
+                    try:
+                        state = json.loads(out.stdout)
+                    except ValueError:
+                        state = None
+            except (OSError, subprocess.TimeoutExpired):
+                state = None
+        if state is None:
+            return ""
+        try:
+            SERVERSTATE_PATH.write_text(json.dumps(state))
+        except OSError:
+            pass
+    if not isinstance(state, dict):
+        return ""
+    entry = state.get(provider)
+    if not isinstance(entry, dict):
+        return ""
+    status = entry.get("status", "ok")
+    retry = entry.get("retry_in")
+    if retry is not None:
+        try:
+            retry_s = float(retry)
+        except (TypeError, ValueError):
+            retry_s = None
+        if retry_s is not None:
+            return f"{provider} {status} → újrapróba {retry_s:.1f}s"
+        return f"{provider} {status}"
+    return f"{provider} {status}"
 
 
 ALIASES = {"nemotron-3-ultra-550b-a55b": "nemotron-ultra", "nemotron-3.5-super-vl": "nemotron-3.5",
            "gpt-oss-120b": "gpt-oss", "kimi-k3.1-pro": "kimi-k3.1", "step-5-preview": "step-5",
-           "gemma-4-31b": "gemma-4"}
+           "gemma-4-31b": "gemma-4", "gemma-4-31b-it": "gemma-4"}
 
 
 def alias(model):
@@ -193,6 +287,17 @@ def alias(model):
     return ALIASES.get(base, base[:16])
 
 
+def diag_label(info):
+    d = info.get("stall_diag", "")
+    if not d:
+        return ""
+    if info.get("phase") == "claude":
+        return "átvétel oka: " + d
+    if info.get("switched_from"):
+        return f"váltás oka ({alias(info['switched_from'].split(' ')[0])}): " + d
+    return d
+
+
 rows = []
 if ROOT.is_dir():
     for worker in sorted(ROOT.iterdir()):
@@ -200,19 +305,24 @@ if ROOT.is_dir():
         if (info.get("session") != session and not os.environ.get("FCC_HUD_ALL")) or not (os.environ.get("FCC_HUD_FORCE_ALIVE") or alive(worker)):
             continue
         started = int(info["started"]) if info.get("started", "").isdigit() else int(time.time())
-        model = info.get("model", "")
-        model = alias(model)
+        model_raw = info.get("model", "")
+        model = alias(model_raw)
         phase = info.get("phase", "fcc")
         if phase == "claude":
             why = info.get("takeover_reason", "")
             model = (f"Claude átvette ({REASONS.get(why, why)})" if why
                      else f"Claude · {os.environ.get('FCC_CLAUDE_MODEL', 'sonnet')}")
-        if "kind" not in info:  # launched by an older fcc-worker: plain JSON, no live events
+        think = text = ""
+        if (worker / "queued").exists():
+            try: since = time.time() - float((worker / "queued").read_text().strip())
+            except ValueError: since = 0.0
+            act, tools, quiet = [f"⏳ sorban vár szabad helyre ({timer(since)})"], 0, 0.0
+        elif "kind" not in info:  # launched by an older fcc-worker: plain JSON, no live events
             act, tools, quiet = ["régi formátum — csak a végén látszik"], "?", 0.0
         else:
-            act, tools, quiet = activity(worker / "out.json")
+            act, tools, quiet, think, text = activity(worker / "out.json", model_raw)
         rows.append((info.get("name") or worker.name, model, phase, act, tools, quiet,
-                     time.time() - started, info.get("stall_diag", "")))
+                     time.time() - started, diag_label(info), think, text, model_raw))
 
 if not rows:
     sys.exit(0)
@@ -230,13 +340,39 @@ def fit(value, n):
     return value if len(value) <= n else value[: max(0, n - 1)] + "…"
 
 
+def format_delta(text, n=40):
+    """Format delta text for display: last n chars, newlines→spaces, wrapped in „…“."""
+    if not text:
+        return ""
+    text = text.replace("\n", " ").replace("\r", " ")
+    text = " ".join(text.split())
+    if len(text) > n:
+        text = "…" + text[-n:]
+    return f'„{text}”'
+
+
+def enhance_step(step, quiet, think, text, model):
+    """Append delta tail or server state to the current step."""
+    if step == "gondolkodik" and think:
+        return f"{step} {int(quiet)}s · {format_delta(think)}"
+    if step == "válaszol" and text:
+        return f"{step} {int(quiet)}s · {format_delta(text)}"
+    if step == "vár a modellre":
+        prov = server_state(model)
+        if prov:
+            return f"{step} {int(quiet)}s · {prov}"
+    if step == "befejezi" or step.startswith("⏳"):
+        return step
+    return f"{step} {int(quiet)}s"
+
+
 print(paint("●", "35") + " " + paint(f"FCC swarm (ingyenes) · {len(rows)} fut", "1;35"))
-for i, (name, model, phase, act, tools, quiet, elapsed, diag) in enumerate(rows):
+for i, (name, model, phase, act, tools, quiet, elapsed, diag, think, text, model_raw) in enumerate(rows):
     last = i == len(rows) - 1
     branch, stem = ("└─", "   ") if last else ("├─", "│  ")
     dot = paint("◉", "33") if phase == "claude" else paint("◯", "35")
     mtxt, ttxt = model, timer(elapsed)
-    fixed = len(f"{branch} X {'' } · {mtxt} · ⚙ {tools} · {ttxt}") 
+    fixed = len(f"{branch} X {'' } · {mtxt} · ⚙ {tools} · {ttxt}")
     shown_name = fit(name, max(4, width - fixed))
     head = (f"{branch} {dot} {paint(shown_name, '1;35' if phase != 'claude' else '1;33')}"
             f" {paint('·', '2')} {paint(mtxt, '1;36' if phase != 'claude' else '1;33')}"
@@ -248,13 +384,13 @@ for i, (name, model, phase, act, tools, quiet, elapsed, diag) in enumerate(rows)
     shown = act[-nsteps:]
     print(head)
     if diag:
-        print(paint(stem, '2') + paint('⚕ diag: ' + fit(diag, max(10, width - 12)), '33'))
+        print(paint(stem, '2') + paint('⚕ ' + fit(diag, max(10, width - 12)), '33'))
     for j, step in enumerate(shown):
         cur = j == len(shown) - 1
         lead = paint(stem, "2") + (paint("⎿", "2") + " " if j == 0 else "  ")
         room = width - 5  # stem(3) + "⎿ "/indent(2)
         if cur:
-            text = step if step == "befejezi" else f"{step} {int(quiet)}s"
+            text = enhance_step(step, quiet, think, text, model_raw)
             warn = warn_plain = ""
             if quiet >= QUIET_WARN and step != "befejezi":
                 warn_plain = "  ⚠ " + timer(quiet) + " csend"

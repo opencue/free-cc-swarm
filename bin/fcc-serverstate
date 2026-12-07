@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Summarize current Free Claude Code proxy activity from its JSON-lines log."""
+import argparse, json, os, re, sys, tempfile, time
+from datetime import datetime
+
+HOSTS = {"integrate.api.nvidia.com": "nvidia_nim", "openrouter.ai": "open_router",
+         "api.cerebras.ai": "cerebras"}
+RE_HTTP = re.compile(r'HTTP Request: POST https?://([^/\s]+)/\S*chat/completions\S* "HTTP/[\d.]+ (\d{3})')
+RE_PROV = re.compile(r'Provider (\w+) recovery active')
+RE_RETRY = re.compile(r'(?:Rate limited|Upstream server error) \((\d+)\), attempt (\d+/\d+) failed'
+                      r'.*?in ([\d.]+)s')
+TAIL = 512 * 1024
+
+
+def main():
+    home = os.path.expanduser("~/.fcc")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--log", default=os.path.join(home, "logs", "server.log"))
+    ap.add_argument("--out", default=os.path.join(home, "serverstate.json"))
+    ap.add_argument("--window", type=float, default=60)
+    ap.add_argument("--now", type=float, default=None)
+    a = ap.parse_args()
+    now = a.now if a.now is not None else time.time()
+
+    try:
+        with open(a.log, "rb") as f:
+            size = f.seek(0, 2)
+            f.seek(max(0, size - TAIL))
+            data = f.read()
+            if size > TAIL:
+                data = data.split(b"\n", 1)[-1]  # drop partial first line
+    except OSError:
+        data = b""
+
+    prov = {}      # name -> stats
+    req_prov = {}  # rid -> provider
+    req_last = {}  # rid -> (kind, retry_text)  newest event
+    req_final = set()
+    prov_last_rid = {}  # provider -> (ts, rid)
+    cutoff = now - a.window
+
+    for raw in data.splitlines():
+        if b'"message"' not in raw:
+            continue
+        try:
+            d = json.loads(raw)
+            ts = datetime.fromisoformat(d["time"]).timestamp()
+        except (ValueError, KeyError, TypeError):
+            continue
+        if ts < cutoff or ts > now:
+            continue
+        msg = d.get("message") or ""
+        rid = d.get("request_id")
+        p = None
+        kind = None
+        retry = None
+        m = RE_HTTP.search(msg)
+        if m:
+            p = HOSTS.get(m.group(1))
+            if p is None:
+                continue
+            code = int(m.group(2))
+            s = prov.setdefault(p, {"ok": 0, "429": 0, "5xx": 0, "last": None,
+                                    "last_age": None, "retry": None})
+            if code == 429:
+                s["429"] += 1; kind = "429"
+            elif code >= 500:
+                s["5xx"] += 1; kind = "5xx"
+            elif 200 <= code < 300:
+                s["ok"] += 1; kind = "200"
+            else:
+                kind = str(code)
+            s["last"] = kind
+            s["last_age"] = round(now - ts, 1)
+            if rid:
+                req_prov[rid] = p
+                if kind not in ("429", "5xx"):
+                    req_final.add(rid)
+                else:
+                    req_final.discard(rid)
+        else:
+            m = RE_PROV.search(msg)
+            if m:
+                p = m.group(1)
+                kind = "wait"
+            else:
+                m = RE_RETRY.search(msg)
+                if m:
+                    kind = "retry"
+                    retry = "attempt %s, következő próba %ss" % (m.group(2), m.group(3))
+                    p = req_prov.get(rid)
+                elif msg.startswith("NIM_ERROR") or "retry exhausted" in msg:
+                    kind = "error"
+                    p = req_prov.get(rid)
+                    if rid:
+                        req_final.add(rid)
+                else:
+                    continue
+            if p and rid and kind == "wait":
+                req_prov[rid] = p
+                req_final.discard(rid)
+        if rid and not (kind == "wait" and req_last.get(rid, (None,))[0] == "retry"):
+            req_last[rid] = (kind, retry)
+            if p:
+                prov_last_rid[p] = (ts, rid)
+
+    for p, s in prov.items():
+        ent = prov_last_rid.get(p)
+        if ent:
+            k, r = req_last.get(ent[1], (None, None))
+            if k == "retry":
+                s["retry"] = r
+    # providers seen only via recovery lines
+    for p in prov_last_rid:
+        prov.setdefault(p, {"ok": 0, "429": 0, "5xx": 0, "last": None, "last_age": None,
+                            "retry": None})
+        ent = prov_last_rid[p]
+        k, r = req_last.get(ent[1], (None, None))
+        if k == "retry":
+            prov[p]["retry"] = r
+
+    inflight = len([r for r in req_last if r not in req_final])
+    out = {"ts": now, "providers": prov, "inflight": inflight}
+    text = json.dumps(out, ensure_ascii=False)
+    sys.stdout.write(text + "\n")
+    try:
+        d = os.path.dirname(os.path.abspath(a.out))
+        os.makedirs(d, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=d, prefix=".serverstate.")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+        os.replace(tmp, a.out)
+    except OSError as e:
+        sys.stderr.write("write failed: %s\n" % e)
+
+
+if __name__ == "__main__":
+    main()
