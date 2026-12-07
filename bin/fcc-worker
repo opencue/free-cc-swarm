@@ -201,7 +201,7 @@ End with a short report: files changed, commands run, what is verified, what is 
   [ -s "$w/handoff.txt" ] && task="$task
 
 $(cat "$w/handoff.txt")"
-  touch "$w/start.mark"   # files newer than this were written by this attempt
+  [ -f "$w/start.mark" ] || touch "$w/start.mark"   # first attempt: later retries count earlier writes too
   rm -f "$w/in.fifo"; mkfifo "$w/in.fifo"
   setsid "${lane_env[@]}" "$bin" -p \
     --append-system-prompt "$preamble" \
@@ -371,8 +371,9 @@ for line in open(path, errors="replace"):
         if b.get("type") == "text" and b.get("text", "").strip(): last = b["text"].strip()
         if b.get("type") != "tool_use": continue
         i = b.get("input") or {}
-        if b.get("name") in ("Edit", "Write", "MultiEdit") and i.get("file_path"):
-            if i["file_path"] not in touched: touched.append(i["file_path"])
+        if b.get("name") in ("Edit", "Write", "MultiEdit", "NotebookEdit") and (i.get("file_path") or i.get("notebook_path")):
+            f = i.get("file_path") or i.get("notebook_path")
+            if f not in touched: touched.append(f)
         elif b.get("name") == "Bash" and i.get("command"):
             cmds.append(i["command"].splitlines()[0][:120])
 print(f"HANDOFF: a free-model worker started this task and stopped ({reason}). Continue from its state; do not redo finished parts.")
@@ -405,7 +406,8 @@ sys.exit(3 if calls==0 else 0)' "$1" 2>/dev/null
 # (not node_modules/.git) newer than the attempt's start mark.
 wrote_files() {
   grep -aqE '"type":"tool_use","id":"[^"]*","name":"(Edit|Write|MultiEdit|NotebookEdit)"' "$1/out.json" 2>/dev/null && return 0
-  [ -n "$(find . \( -name node_modules -o -name .git \) -prune -o -type f -newer "$1/start.mark" -print -quit 2>/dev/null)" ]
+  [ -n "$(find "$PWD" \( -path "$(cd "$1" && pwd -P)" -o -name node_modules -o -name .git -o -name __pycache__ -o -name .cache \
+         -o -name .pytest_cache \) -prune -o -type f -newer "$1/start.mark" -print -quit 2>/dev/null)" ]
 }
 
 # True when a fresh diag cache (<30 min) says no free model is healthy.
