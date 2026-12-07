@@ -55,6 +55,76 @@ def alive(worker):
         return False
 
 
+
+# ---- language: FCC_LANG, else Claude Code's "language" setting; English by default ----
+def ui_lang():
+    v = os.environ.get("FCC_LANG", "")
+    if not v:
+        for d in (os.environ.get("CLAUDE_CONFIG_DIR", ""), os.path.expanduser("~/.claude")):
+            try:
+                v = str(json.load(open(os.path.join(d, "settings.json"))).get("language", "")) if d else ""
+            except Exception:
+                v = ""
+            if v:
+                break
+    return "hu" if v.lower().startswith(("hu", "magyar")) else "en"
+
+
+LANG = ui_lang()
+EN = [  # Hungarian source text -> English (longest first)
+    ("végrehajtja: olvas ", "reading "),
+    ("végrehajtja: ír ", "writing "),
+    ("végrehajtja: futtat ", "running "),
+    ("végrehajtja: keres ", "searching "),
+    ("végrehajtja: tervez ", "planning "),
+    ("végrehajtja: web ", "fetching "),
+    ("régi formátum — csak a végén látszik", "old format — shown when done"),
+    ("⏳ sorban vár szabad helyre", "⏳ queued for a free slot"),
+    ("nincs élő ingyenes modell", "no live free model"),
+    ("a modell lassú/elakadt, a szolgáltató válaszolt", "model slow/stuck, provider answered"),
+    ("szolgáltató időtúllépés", "provider timeout"),
+    ("korlátoz/hibázik", "rate-limited/failing"),
+    ("túlterhelt (több worker, mint", "overloaded (more workers than"),
+    (" hely)", " slots)"),
+    ("nem jött válasz a ", "no answer from "),
+    (" felől", ""),
+    ("FCC swarm (ingyenes)", "FCC swarm (free)"),
+    ("Claude átvette", "Claude took over"),
+    ("review-ellenőrzés", "review check"),
+    ("nem hívott eszközt", "no tool calls"),
+    ("tiltott eszköz", "denied tool"),
+    ("kézi átvétel", "manual"),
+    ("időtúllépés", "timeout"),
+    ("elakadt", "stalled"),
+    ("átvétel oka: ", "takeover: "),
+    ("váltás oka (", "switched from ("),
+    ("eszközt hív: ", "calling "),
+    ("végrehajtja: ", "running "),
+    ("vár a modellre", "waiting for model"),
+    ("gondolkodik", "thinking"),
+    ("válaszol", "answering"),
+    ("befejezi", "finishing"),
+    ("újrapróba", "retry in"),
+    ("indul", "starting"),
+    ("„", "“"),
+    (" csend", " silent"),
+    ("olvas ", "read "),
+    ("ír ", "write "),
+    ("futtat ", "run "),
+    ("keres ", "search "),
+    ("tervez ", "plan "),
+    (" fut", " running"),
+    ("hiba", "failed"),
+]
+
+
+def tr(text):
+    if LANG == "hu" or not text:
+        return text
+    for hu, en in EN:
+        text = text.replace(hu, en)
+    return text
+
 def timer(sec):
     h, rest = divmod(max(0, int(sec)), 3600)
     m, s = divmod(rest, 60)
@@ -337,6 +407,7 @@ def paint(value, style):
 
 
 def fit(value, n):
+    value = tr(value)
     return value if len(value) <= n else value[: max(0, n - 1)] + "…"
 
 
@@ -366,6 +437,9 @@ def enhance_step(step, quiet, think, text, model):
     return f"{step} {int(quiet)}s"
 
 
+import builtins as _b
+_print = _b.print
+print = lambda *a, **k: _print(*(tr(x) if isinstance(x, str) else x for x in a), **k)
 print(paint("●", "35") + " " + paint(f"FCC swarm (ingyenes) · {len(rows)} fut", "1;35"))
 for i, (name, model, phase, act, tools, quiet, elapsed, diag, think, text, model_raw) in enumerate(rows):
     last = i == len(rows) - 1
