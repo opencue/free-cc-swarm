@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build assets/demo.svg: an animated SVG of the free-swarm HUD over ~12 s.
+"""Build assets/demo-v2.svg: an animated SVG of the free-swarm HUD over ~12 s.
 
 Run:  uv run -q --with rich python scripts/make-demo.py
 

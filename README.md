@@ -12,7 +12,7 @@ built on [Free Claude Code](https://github.com/Alishahryar1/free-claude-code), w
 [![Built on Free Claude Code](https://img.shields.io/badge/built%20on-Free%20Claude%20Code-d97757)](https://github.com/Alishahryar1/free-claude-code)
 [![Claude Code](https://img.shields.io/badge/for-Claude%20Code-8a63d2)](https://docs.anthropic.com/en/docs/claude-code)
 
-<img src="assets/demo.svg" alt="free-swarm HUD: workers start, hit a 429, switch model, Claude takes over" width="820">
+<img src="assets/demo-v2.svg" alt="free-swarm HUD: workers start, hit a 429, switch model, Claude takes over" width="820">
 
 </div>
 
@@ -46,12 +46,12 @@ Already running Free Claude Code? The installer keeps your keys and only adds th
 ## How routing works
 
 ```mermaid
-flowchart TD
-    You["🧠 Claude Code · plans and verifies"] -->|fcc-worker run| W["⚙️ free worker"]
-    W --> R{"router: healthy model + free slot"}
-    R --> FCC["Free Claude Code proxy"]
-    FCC --> N["NVIDIA NIM"] & O["OpenRouter"] & C["Cerebras"]
-    W -. stuck .-> R2["next free model"] -. still stuck .-> CL["🛟 Claude takes over"]
+flowchart LR
+    You["🧠 Claude Code<br/>plans · verifies"] --> W["⚙️ free workers"]
+    W --> R{"router<br/>healthy model<br/>+ free slot"}
+    R --> FCC["Free Claude Code<br/>proxy"]
+    FCC --> P["NVIDIA NIM<br/>OpenRouter<br/>Cerebras"]
+    W -. stuck .-> CL["🛟 next free model,<br/>then Claude"]
 ```
 
 1. **Probe:** `fcc-diag --auto` tests every free model and ranks the healthy ones.
