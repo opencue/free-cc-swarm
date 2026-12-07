@@ -14,6 +14,7 @@
 #   fcc-worker top               # live view of every worker (all sessions), Ctrl-C quits
 #   fcc-worker stop ID|all       # stop worker(s) — no Claude takeover
 #   fcc-worker takeover ID|all   # hand running free worker(s) to Claude now
+#   fcc-worker msg ID|all "text"  # send a message to a running worker
 #   fcc-worker retry ID [-m M]   # re-run a finished worker's task (optionally on model M / claude)
 #   fcc-worker clean [--days N]  # delete finished workers older than N days (default 1)
 #
@@ -127,6 +128,9 @@ cmd_exec() {
     meta_set "$w" model "$next"; used="$used $next"
     rm -f "$w/active"
     claim_slot "$w" || { reason=stopped; break; }      # the new provider may be full too
+    if [ -f "$w/ctl.takeover" ]; then                 # taken over while queued for the retry
+      rm -f "$w/ctl.takeover" "$w/active"; reason=manual; meta_set "$w" takeover_reason manual; break
+    fi
     model=$(meta_get "$w" model)
     run_attempt "$w" fcc "$timeout" "$model" "$allow" "$adddir"; reason=$ATTEMPT_REASON
     case "$reason" in stalled|timeout|failed|notools) stall_diag "$w" "$reason" ;; esac
@@ -156,6 +160,11 @@ cmd_exec() {
 # True when the final result of a review carries "VERDICT: CLEAN" (tool output is ignored).
 review_clean() {
   grep -a '"type":"result"' "$1/out.json" 2>/dev/null | tail -1 | grep -q 'VERDICT: CLEAN'
+}
+
+# stdin text → one stream-json user message line on stdout.
+json_user_msg() {
+  python3 -c 'import json,sys; print(json.dumps({"type":"user","message":{"role":"user","content":sys.stdin.read()}}))'
 }
 
 # One supervised run. Sets ATTEMPT_REASON ("" ok | timeout | stalled | failed) and ATTEMPT_CODE.
@@ -192,14 +201,20 @@ End with a short report: files changed, commands run, what is verified, what is 
   [ -s "$w/handoff.txt" ] && task="$task
 
 $(cat "$w/handoff.txt")"
-  setsid "${lane_env[@]}" "$bin" -p "$task" \
+  rm -f "$w/in.fifo"; mkfifo "$w/in.fifo"
+  setsid "${lane_env[@]}" "$bin" -p \
     --append-system-prompt "$preamble" \
     --allowedTools "${tools[@]}" \
     --disallowedTools Agent Task Workflow \
     "${lane_args[@]}" "${extra[@]}" \
-    --output-format stream-json --verbose --include-partial-messages </dev/null > "$w/out.json" 2>> "$w/stderr.log" &
+    --input-format stream-json --output-format stream-json --verbose --include-partial-messages \
+    < "$w/in.fifo" > "$w/out.json" 2>> "$w/stderr.log" &
   local child=$! start now last
   echo "$child" > "$w/child"
+  # Writer end of the stdin fifo (read-write open never blocks); the task is the first user message.
+  exec 7<>"$w/in.fifo"
+  printf '%s' "$task" | json_user_msg >&7 || true
+  local fd7=open
   start=$(date +%s)
   ATTEMPT_REASON=""; ATTEMPT_CODE=0
   while kill -0 "$child" 2>/dev/null; do
@@ -210,12 +225,29 @@ $(cat "$w/handoff.txt")"
     elif [ $((now - start)) -ge "$timeout" ]; then ATTEMPT_REASON=timeout
     elif [ $((now - last)) -ge "$stall" ]; then ATTEMPT_REASON=stalled
     fi
+    if [ "$fd7" = open ]; then
+      if [ -s "$w/inbox" ]; then
+        mv "$w/inbox" "$w/inbox.proc" 2>/dev/null || true
+        if [ -f "$w/inbox.proc" ]; then
+          while IFS= read -r line || [ -n "$line" ]; do
+            [ -n "$line" ] || continue
+            printf '%s' "$line" | json_user_msg >&7 || true
+            printf '%s\n' "$line" >> "$w/inbox.sent"
+          done < "$w/inbox.proc"
+          rm -f "$w/inbox.proc"
+        fi
+      elif grep -aq '"type":"result"' "$w/out.json" 2>/dev/null; then
+        exec 7>&-; fd7=closed   # turn finished and nothing queued: let claude exit
+      fi
+    fi
     if [ -n "$ATTEMPT_REASON" ]; then
       kill -TERM -- "-$child" 2>/dev/null; sleep 3; kill -KILL -- "-$child" 2>/dev/null
       break
     fi
   done
   wait "$child" 2>/dev/null; ATTEMPT_CODE=$?
+  [ "$fd7" = open ] && exec 7>&-
+  rm -f "$w/in.fifo"
   if [ -z "$ATTEMPT_REASON" ]; then
     local rc=0; last_result_ok "$w/out.json" || rc=$?
     # A review that reached a verdict is complete even if it probed a denied command.
@@ -244,6 +276,7 @@ t0 = max(float(started or now - 300), now - 900)
 hosts = {"integrate.api.nvidia.com": "nvidia_nim", "openrouter.ai": "open_router", "api.cerebras.ai": "cerebras"}
 stats = collections.defaultdict(collections.Counter)
 timeouts = 0
+rid_prov, rid_timeouts = {}, []
 log = os.path.join(home, "logs", "server.log")
 try:
     with open(log, "rb") as fh:
@@ -260,23 +293,28 @@ for raw in lines:
     if ts < t0:
         continue
     msg = e.get("message", "")
+    rid = e.get("request_id")
     m = re.search(r"https://([^/]+)/\S* \"HTTP/1\.1 (\d{3})", msg)
     if m:
         stats[hosts.get(m.group(1), m.group(1))][m.group(2)] += 1
+        if rid: rid_prov[rid] = hosts.get(m.group(1), m.group(1))
     elif re.search(r"timed? ?out|ReadTimeout", msg, re.I):
-        timeouts += 1
+        rid_timeouts.append(rid)
+    pm = re.match(r"Provider (\w+) recovery", msg)
+    if pm and rid: rid_prov[rid] = pm.group(1)
 conc = 4
 try:
     for l in open(os.path.join(home, ".env")):
         if l.startswith("PROVIDER_MAX_CONCURRENCY="): conc = int(l.split("=", 1)[1])
 except Exception: pass
 prov = model.split("/", 1)[0] if model else ""
+timeouts = sum(1 for r in set(rid_timeouts) if rid_prov.get(r) == prov)  # only this worker's provider
 mine = stats.get(prov, collections.Counter())
 bad = sum(v for k, v in mine.items() if k == "429" or k.startswith("5"))
 good = mine.get("200", 0)
 if bad and bad >= good:
     verdict = f"{prov} korlátoz/hibázik ({', '.join(f'{k}×{v}' for k, v in mine.most_common(3))})"
-    cool = True
+    cool = False  # provider-wide limits: the adaptive slot cap handles it; cooling would pile load elsewhere
 elif sum(1 for d in os.listdir(os.path.dirname(w)) if os.path.exists(os.path.join(os.path.dirname(w), d, "active")) and not os.path.exists(os.path.join(os.path.dirname(w), d, "exit")) and open(os.path.join(os.path.dirname(w), d, "meta")).read().count(f"model={prov}/")) > conc:
     verdict = f"{prov} túlterhelt (több worker, mint {conc} hely)"
     cool = False
@@ -289,10 +327,15 @@ elif not mine:
 else:
     verdict = "a modell lassú/elakadt, a szolgáltató válaszolt"
     cool = reason in ("stalled", "notools")
+path = os.path.join(home, "cooldown.json")
+try: d = json.load(open(path))
+except Exception: d = {}
+if cool and model:  # never cool one of the last two usable models
+    try: states = json.load(open(os.path.join(home, "diag.json"))).get("states", {})
+    except Exception: states = {}
+    usable = [k for k, v in states.items() if k != model and v.get("state") in ("ok", "slow", "limited") and d.get(k, 0) <= now]
+    cool = len(usable) >= 2
 if cool and model:
-    path = os.path.join(home, "cooldown.json")
-    try: d = json.load(open(path))
-    except Exception: d = {}
     d = {k: v for k, v in d.items() if v > now}
     d[model] = now + 600
     json.dump(d, open(path + ".tmp", "w")); os.replace(path + ".tmp", path)
@@ -310,7 +353,7 @@ PY
 
 # Handoff note for Claude: what the free worker already did, so it continues instead of restarting.
 handoff() {
-  python3 - "$1/fcc.json" "$2" <<'PY' 2>/dev/null
+  python3 - "$1/fcc.json" "$2" "$1/inbox.sent" <<'PY' 2>/dev/null
 import json, sys
 path, reason = sys.argv[1], sys.argv[2]
 touched, cmds, last = [], [], ""
@@ -330,6 +373,11 @@ print(f"HANDOFF: a free-model worker started this task and stopped ({reason}). C
 print("Files it changed (check them, keep what is correct): " + (", ".join(touched) if touched else "none"))
 if cmds: print("Last commands it ran: " + " | ".join(cmds[-5:]))
 if last: print("Its last note: " + last[:600])
+try:
+    sent = [l.strip() for l in open(sys.argv[3], errors="replace") if l.strip()]
+except OSError:
+    sent = []
+if sent: print("Messages the user sent to the previous worker: " + " | ".join(sent))
 PY
 }
 
@@ -454,7 +502,7 @@ claim_slot() {  # per-provider slots; may switch to a model on a provider with r
       exit 1
     ); then
       rm -f "$w/queued"
-      [ "$c" != "$m" ] && { meta_set "$w" switched_from "$m (provider tele)"; meta_set "$w" model "$c"; }
+      [ "$c" != "$m" ] && { meta_set "$w" switched_from "$m (provider full)"; meta_set "$w" model "$c"; }
       return 0
     fi
     [ -f "$w/queued" ] || date +%s > "$w/queued"
@@ -464,6 +512,7 @@ claim_slot() {  # per-provider slots; may switch to a model on a provider with r
 
 # UI language: FCC_LANG, else Claude Code's "language" setting; English by default.
 ui_lang() {
+  [ -n "${_UI_LANG:-}" ] && { echo "$_UI_LANG"; return; }
   local v=${FCC_LANG:-} d
   if [ -z "$v" ]; then
     for d in "${CLAUDE_CONFIG_DIR:-}" "$HOME/.claude"; do
@@ -474,6 +523,7 @@ ui_lang() {
   fi
   case "${v,,}" in hu*|magyar*) echo hu ;; *) echo en ;; esac
 }
+_UI_LANG=$(ui_lang)
 t() { [ "$(ui_lang)" = hu ] && printf '%s' "$1" || printf '%s' "$2"; }  # t "magyar" "english"
 
 is_running() { [ ! -f "$1/exit" ] && [ -f "$1/pid" ] && kill -0 "$(cat "$1/pid")" 2>/dev/null; }
@@ -586,6 +636,17 @@ cmd_stop() {
   [ $n -gt 0 ] || die "no running worker matches '${1:-}'"
 }
 
+cmd_msg() {
+  local w n=0 text
+  [ $# -ge 2 ] || die "usage: fcc-worker msg ID|all \"text\""
+  text=$(printf '%s' "${*:2}" | tr '\r\n' '  ')
+  while read -r w; do
+    [ -n "$w" ] || continue
+    printf '%s\n' "$text" >> "$w/inbox"; n=$((n + 1)); echo "$(t üzenet msg) → $(basename "$w")"
+  done < <(resolve_ids "${1:-}")
+  [ $n -gt 0 ] || die "no running worker matches '${1:-}'"
+}
+
 cmd_takeover() {
   local w n=0
   while read -r w; do
@@ -647,8 +708,9 @@ case "${1:-}" in
   log) shift; cmd_log "$@" ;;
   stop) shift; cmd_stop "$@" ;;
   takeover) shift; cmd_takeover "$@" ;;
+  msg) shift; cmd_msg "$@" ;;
   retry) shift; cmd_retry "$@" ;;
   clean) shift; cmd_clean "$@" ;;
   top) cmd_top ;;
-  *) sed -n '2,24p' "$0"; exit 2 ;;
+  *) sed -n '2,25p' "$0"; exit 2 ;;
 esac

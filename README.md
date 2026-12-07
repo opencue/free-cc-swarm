@@ -63,6 +63,7 @@ fcc-worker top                     # live view, all sessions (tmux: prefix + F)
 fcc-worker status | result ID | log ID
 fcc-worker stop ID|all             # stop, no takeover
 fcc-worker takeover ID|all         # hand to Claude now
+fcc-worker msg ID|all "text"      # tell a running worker something; it acts on it after its current step
 fcc-worker retry ID [-m claude]
 fcc-worker review -d WORKTREE -b origin/main [-f focus]
 fcc-worker diag [--auto]           # server, load, errors, per-model health
