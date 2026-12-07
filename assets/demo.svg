@@ -18,21 +18,21 @@
         font-weight: bold;
         font-family: arial;
     }
-.terminal-515814002-r1 { fill: #f4005f }
-.terminal-515814002-r2 { fill: #d9d9d9 }
-.terminal-515814002-r3 { fill: #f4005f;font-weight: bold }
-.terminal-515814002-r4 { fill: #878787 }
-.terminal-515814002-r5 { fill: #58d1eb;font-weight: bold }
-.terminal-515814002-r6 { fill: #d9d9d9;font-weight: bold }
-.terminal-515814002-r7 { fill: #fd971f }
-.terminal-1966590502-r1 { fill: #f4005f }
-.terminal-1966590502-r2 { fill: #d9d9d9 }
-.terminal-1966590502-r3 { fill: #f4005f;font-weight: bold }
-.terminal-1966590502-r4 { fill: #878787 }
-.terminal-1966590502-r5 { fill: #58d1eb;font-weight: bold }
-.terminal-1966590502-r6 { fill: #d9d9d9;font-weight: bold }
-.terminal-1966590502-r7 { fill: #fd971f }
-.terminal-1966590502-r8 { fill: #98e024 }
+.terminal-20440035-r1 { fill: #f4005f }
+.terminal-20440035-r2 { fill: #d9d9d9 }
+.terminal-20440035-r3 { fill: #f4005f;font-weight: bold }
+.terminal-20440035-r4 { fill: #878787 }
+.terminal-20440035-r5 { fill: #58d1eb;font-weight: bold }
+.terminal-20440035-r6 { fill: #d9d9d9;font-weight: bold }
+.terminal-20440035-r7 { fill: #fd971f }
+.terminal-2032604641-r1 { fill: #f4005f }
+.terminal-2032604641-r2 { fill: #d9d9d9 }
+.terminal-2032604641-r3 { fill: #f4005f;font-weight: bold }
+.terminal-2032604641-r4 { fill: #878787 }
+.terminal-2032604641-r5 { fill: #58d1eb;font-weight: bold }
+.terminal-2032604641-r6 { fill: #d9d9d9;font-weight: bold }
+.terminal-2032604641-r7 { fill: #fd971f }
+.terminal-2032604641-r8 { fill: #98e024 }
 .terminal-3870715049-r1 { fill: #f4005f }
 .terminal-3870715049-r2 { fill: #d9d9d9 }
 .terminal-3870715049-r3 { fill: #f4005f;font-weight: bold }
@@ -83,44 +83,56 @@
     </clipPath>
 
     
-    <clipPath id="terminal-515814002-line-0">
+    <clipPath id="terminal-20440035-line-0">
     <rect x="0" y="1.5" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-515814002-line-1">
+<clipPath id="terminal-20440035-line-1">
     <rect x="0" y="25.9" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-515814002-line-2">
+<clipPath id="terminal-20440035-line-2">
     <rect x="0" y="50.3" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-515814002-line-3">
+<clipPath id="terminal-20440035-line-3">
     <rect x="0" y="74.7" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-20440035-line-4">
+    <rect x="0" y="99.1" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-20440035-line-5">
+    <rect x="0" y="123.5" width="976" height="24.65"/>
             </clipPath>
     
 
     
-    <clipPath id="terminal-1966590502-line-0">
+    <clipPath id="terminal-2032604641-line-0">
     <rect x="0" y="1.5" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-1966590502-line-1">
+<clipPath id="terminal-2032604641-line-1">
     <rect x="0" y="25.9" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-1966590502-line-2">
+<clipPath id="terminal-2032604641-line-2">
     <rect x="0" y="50.3" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-1966590502-line-3">
+<clipPath id="terminal-2032604641-line-3">
     <rect x="0" y="74.7" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-1966590502-line-4">
+<clipPath id="terminal-2032604641-line-4">
     <rect x="0" y="99.1" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-1966590502-line-5">
+<clipPath id="terminal-2032604641-line-5">
     <rect x="0" y="123.5" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-1966590502-line-6">
+<clipPath id="terminal-2032604641-line-6">
     <rect x="0" y="147.9" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-1966590502-line-7">
+<clipPath id="terminal-2032604641-line-7">
     <rect x="0" y="172.3" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2032604641-line-8">
+    <rect x="0" y="196.7" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-2032604641-line-9">
+    <rect x="0" y="221.1" width="976" height="24.65"/>
             </clipPath>
     
 
@@ -313,25 +325,29 @@
 <g transform="translate(9, 41)" clip-path="url(#terminal-3221990009-clip-terminal)">
 <g class="scene scene-0">
 <g >
-    <text class="terminal-515814002-r1" x="0" y="20" textLength="12.2" clip-path="url(#terminal-515814002-line-0)">●</text><text class="terminal-515814002-r3" x="24.4" y="20" textLength="341.6" clip-path="url(#terminal-515814002-line-0)">FCC&#160;swarm&#160;(free)&#160;·&#160;2&#160;running</text><text class="terminal-515814002-r2" x="976" y="20" textLength="12.2" clip-path="url(#terminal-515814002-line-0)">
-</text><text class="terminal-515814002-r2" x="0" y="44.4" textLength="36.6" clip-path="url(#terminal-515814002-line-1)">├─&#160;</text><text class="terminal-515814002-r1" x="36.6" y="44.4" textLength="12.2" clip-path="url(#terminal-515814002-line-1)">◯</text><text class="terminal-515814002-r3" x="61" y="44.4" textLength="97.6" clip-path="url(#terminal-515814002-line-1)">docs-api</text><text class="terminal-515814002-r4" x="170.8" y="44.4" textLength="12.2" clip-path="url(#terminal-515814002-line-1)">·</text><text class="terminal-515814002-r5" x="195.2" y="44.4" textLength="109.8" clip-path="url(#terminal-515814002-line-1)">kimi-k3.1</text><text class="terminal-515814002-r4" x="317.2" y="44.4" textLength="12.2" clip-path="url(#terminal-515814002-line-1)">·</text><text class="terminal-515814002-r6" x="341.6" y="44.4" textLength="36.6" clip-path="url(#terminal-515814002-line-1)">⚙&#160;0</text><text class="terminal-515814002-r4" x="390.4" y="44.4" textLength="12.2" clip-path="url(#terminal-515814002-line-1)">·</text><text class="terminal-515814002-r7" x="414.8" y="44.4" textLength="24.4" clip-path="url(#terminal-515814002-line-1)">3s</text><text class="terminal-515814002-r2" x="976" y="44.4" textLength="12.2" clip-path="url(#terminal-515814002-line-1)">
-</text><text class="terminal-515814002-r4" x="0" y="68.8" textLength="36.6" clip-path="url(#terminal-515814002-line-2)">│&#160;&#160;</text><text class="terminal-515814002-r4" x="36.6" y="68.8" textLength="12.2" clip-path="url(#terminal-515814002-line-2)">⎿</text><text class="terminal-515814002-r3" x="61" y="68.8" textLength="24.4" clip-path="url(#terminal-515814002-line-2)">▸&#160;</text><text class="terminal-515814002-r3" x="85.4" y="68.8" textLength="134.2" clip-path="url(#terminal-515814002-line-2)">starting&#160;1s</text><text class="terminal-515814002-r2" x="976" y="68.8" textLength="12.2" clip-path="url(#terminal-515814002-line-2)">
-</text><text class="terminal-515814002-r2" x="0" y="93.2" textLength="36.6" clip-path="url(#terminal-515814002-line-3)">└─&#160;</text><text class="terminal-515814002-r1" x="36.6" y="93.2" textLength="12.2" clip-path="url(#terminal-515814002-line-3)">◯</text><text class="terminal-515814002-r3" x="61" y="93.2" textLength="97.6" clip-path="url(#terminal-515814002-line-3)">lint-fix</text><text class="terminal-515814002-r4" x="170.8" y="93.2" textLength="12.2" clip-path="url(#terminal-515814002-line-3)">·</text><text class="terminal-515814002-r5" x="195.2" y="93.2" textLength="146.4" clip-path="url(#terminal-515814002-line-3)">nemotron-3.5</text><text class="terminal-515814002-r4" x="353.8" y="93.2" textLength="12.2" clip-path="url(#terminal-515814002-line-3)">·</text><text class="terminal-515814002-r6" x="378.2" y="93.2" textLength="36.6" clip-path="url(#terminal-515814002-line-3)">⚙&#160;0</text><text class="terminal-515814002-r4" x="427" y="93.2" textLength="12.2" clip-path="url(#terminal-515814002-line-3)">·</text><text class="terminal-515814002-r7" x="451.4" y="93.2" textLength="24.4" clip-path="url(#terminal-515814002-line-3)">2s</text><text class="terminal-515814002-r2" x="976" y="93.2" textLength="12.2" clip-path="url(#terminal-515814002-line-3)">
-</text><text class="terminal-515814002-r4" x="36.6" y="117.6" textLength="12.2" clip-path="url(#terminal-515814002-line-4)">⎿</text><text class="terminal-515814002-r3" x="61" y="117.6" textLength="24.4" clip-path="url(#terminal-515814002-line-4)">▸&#160;</text><text class="terminal-515814002-r3" x="85.4" y="117.6" textLength="134.2" clip-path="url(#terminal-515814002-line-4)">starting&#160;1s</text><text class="terminal-515814002-r2" x="976" y="117.6" textLength="12.2" clip-path="url(#terminal-515814002-line-4)">
+    <text class="terminal-20440035-r1" x="0" y="20" textLength="12.2" clip-path="url(#terminal-20440035-line-0)">●</text><text class="terminal-20440035-r3" x="24.4" y="20" textLength="341.6" clip-path="url(#terminal-20440035-line-0)">FCC&#160;swarm&#160;(free)&#160;·&#160;3&#160;running</text><text class="terminal-20440035-r2" x="976" y="20" textLength="12.2" clip-path="url(#terminal-20440035-line-0)">
+</text><text class="terminal-20440035-r2" x="0" y="44.4" textLength="36.6" clip-path="url(#terminal-20440035-line-1)">├─&#160;</text><text class="terminal-20440035-r1" x="36.6" y="44.4" textLength="12.2" clip-path="url(#terminal-20440035-line-1)">◯</text><text class="terminal-20440035-r3" x="61" y="44.4" textLength="97.6" clip-path="url(#terminal-20440035-line-1)">docs-api</text><text class="terminal-20440035-r4" x="170.8" y="44.4" textLength="12.2" clip-path="url(#terminal-20440035-line-1)">·</text><text class="terminal-20440035-r5" x="195.2" y="44.4" textLength="109.8" clip-path="url(#terminal-20440035-line-1)">kimi-k3.1</text><text class="terminal-20440035-r4" x="317.2" y="44.4" textLength="12.2" clip-path="url(#terminal-20440035-line-1)">·</text><text class="terminal-20440035-r6" x="341.6" y="44.4" textLength="36.6" clip-path="url(#terminal-20440035-line-1)">⚙&#160;0</text><text class="terminal-20440035-r4" x="390.4" y="44.4" textLength="12.2" clip-path="url(#terminal-20440035-line-1)">·</text><text class="terminal-20440035-r7" x="414.8" y="44.4" textLength="24.4" clip-path="url(#terminal-20440035-line-1)">3s</text><text class="terminal-20440035-r2" x="976" y="44.4" textLength="12.2" clip-path="url(#terminal-20440035-line-1)">
+</text><text class="terminal-20440035-r4" x="0" y="68.8" textLength="36.6" clip-path="url(#terminal-20440035-line-2)">│&#160;&#160;</text><text class="terminal-20440035-r4" x="36.6" y="68.8" textLength="12.2" clip-path="url(#terminal-20440035-line-2)">⎿</text><text class="terminal-20440035-r3" x="61" y="68.8" textLength="24.4" clip-path="url(#terminal-20440035-line-2)">▸&#160;</text><text class="terminal-20440035-r3" x="85.4" y="68.8" textLength="134.2" clip-path="url(#terminal-20440035-line-2)">starting&#160;1s</text><text class="terminal-20440035-r2" x="976" y="68.8" textLength="12.2" clip-path="url(#terminal-20440035-line-2)">
+</text><text class="terminal-20440035-r2" x="0" y="93.2" textLength="36.6" clip-path="url(#terminal-20440035-line-3)">├─&#160;</text><text class="terminal-20440035-r1" x="36.6" y="93.2" textLength="12.2" clip-path="url(#terminal-20440035-line-3)">◯</text><text class="terminal-20440035-r3" x="61" y="93.2" textLength="97.6" clip-path="url(#terminal-20440035-line-3)">lint-fix</text><text class="terminal-20440035-r4" x="170.8" y="93.2" textLength="12.2" clip-path="url(#terminal-20440035-line-3)">·</text><text class="terminal-20440035-r5" x="195.2" y="93.2" textLength="146.4" clip-path="url(#terminal-20440035-line-3)">nemotron-3.5</text><text class="terminal-20440035-r4" x="353.8" y="93.2" textLength="12.2" clip-path="url(#terminal-20440035-line-3)">·</text><text class="terminal-20440035-r6" x="378.2" y="93.2" textLength="36.6" clip-path="url(#terminal-20440035-line-3)">⚙&#160;0</text><text class="terminal-20440035-r4" x="427" y="93.2" textLength="12.2" clip-path="url(#terminal-20440035-line-3)">·</text><text class="terminal-20440035-r7" x="451.4" y="93.2" textLength="24.4" clip-path="url(#terminal-20440035-line-3)">2s</text><text class="terminal-20440035-r2" x="976" y="93.2" textLength="12.2" clip-path="url(#terminal-20440035-line-3)">
+</text><text class="terminal-20440035-r4" x="0" y="117.6" textLength="36.6" clip-path="url(#terminal-20440035-line-4)">│&#160;&#160;</text><text class="terminal-20440035-r4" x="36.6" y="117.6" textLength="12.2" clip-path="url(#terminal-20440035-line-4)">⎿</text><text class="terminal-20440035-r3" x="61" y="117.6" textLength="24.4" clip-path="url(#terminal-20440035-line-4)">▸&#160;</text><text class="terminal-20440035-r3" x="85.4" y="117.6" textLength="134.2" clip-path="url(#terminal-20440035-line-4)">starting&#160;1s</text><text class="terminal-20440035-r2" x="976" y="117.6" textLength="12.2" clip-path="url(#terminal-20440035-line-4)">
+</text><text class="terminal-20440035-r2" x="0" y="142" textLength="36.6" clip-path="url(#terminal-20440035-line-5)">└─&#160;</text><text class="terminal-20440035-r1" x="36.6" y="142" textLength="12.2" clip-path="url(#terminal-20440035-line-5)">◯</text><text class="terminal-20440035-r3" x="61" y="142" textLength="61" clip-path="url(#terminal-20440035-line-5)">tests</text><text class="terminal-20440035-r4" x="134.2" y="142" textLength="12.2" clip-path="url(#terminal-20440035-line-5)">·</text><text class="terminal-20440035-r5" x="158.6" y="142" textLength="85.4" clip-path="url(#terminal-20440035-line-5)">gemma-4</text><text class="terminal-20440035-r4" x="256.2" y="142" textLength="12.2" clip-path="url(#terminal-20440035-line-5)">·</text><text class="terminal-20440035-r6" x="280.6" y="142" textLength="36.6" clip-path="url(#terminal-20440035-line-5)">⚙&#160;0</text><text class="terminal-20440035-r4" x="329.4" y="142" textLength="12.2" clip-path="url(#terminal-20440035-line-5)">·</text><text class="terminal-20440035-r7" x="353.8" y="142" textLength="24.4" clip-path="url(#terminal-20440035-line-5)">1s</text><text class="terminal-20440035-r2" x="976" y="142" textLength="12.2" clip-path="url(#terminal-20440035-line-5)">
+</text><text class="terminal-20440035-r4" x="36.6" y="166.4" textLength="12.2" clip-path="url(#terminal-20440035-line-6)">⎿</text><text class="terminal-20440035-r3" x="61" y="166.4" textLength="24.4" clip-path="url(#terminal-20440035-line-6)">▸&#160;</text><text class="terminal-20440035-r3" x="85.4" y="166.4" textLength="134.2" clip-path="url(#terminal-20440035-line-6)">starting&#160;1s</text><text class="terminal-20440035-r2" x="976" y="166.4" textLength="12.2" clip-path="url(#terminal-20440035-line-6)">
 </text>
     </g>
 </g>
 <g class="scene scene-1">
 <g >
-    <text class="terminal-1966590502-r1" x="0" y="20" textLength="12.2" clip-path="url(#terminal-1966590502-line-0)">●</text><text class="terminal-1966590502-r3" x="24.4" y="20" textLength="341.6" clip-path="url(#terminal-1966590502-line-0)">FCC&#160;swarm&#160;(free)&#160;·&#160;2&#160;running</text><text class="terminal-1966590502-r2" x="976" y="20" textLength="12.2" clip-path="url(#terminal-1966590502-line-0)">
-</text><text class="terminal-1966590502-r2" x="0" y="44.4" textLength="36.6" clip-path="url(#terminal-1966590502-line-1)">├─&#160;</text><text class="terminal-1966590502-r1" x="36.6" y="44.4" textLength="12.2" clip-path="url(#terminal-1966590502-line-1)">◯</text><text class="terminal-1966590502-r3" x="61" y="44.4" textLength="97.6" clip-path="url(#terminal-1966590502-line-1)">docs-api</text><text class="terminal-1966590502-r4" x="170.8" y="44.4" textLength="12.2" clip-path="url(#terminal-1966590502-line-1)">·</text><text class="terminal-1966590502-r5" x="195.2" y="44.4" textLength="109.8" clip-path="url(#terminal-1966590502-line-1)">kimi-k3.1</text><text class="terminal-1966590502-r4" x="317.2" y="44.4" textLength="12.2" clip-path="url(#terminal-1966590502-line-1)">·</text><text class="terminal-1966590502-r6" x="341.6" y="44.4" textLength="36.6" clip-path="url(#terminal-1966590502-line-1)">⚙&#160;2</text><text class="terminal-1966590502-r4" x="390.4" y="44.4" textLength="12.2" clip-path="url(#terminal-1966590502-line-1)">·</text><text class="terminal-1966590502-r7" x="414.8" y="44.4" textLength="36.6" clip-path="url(#terminal-1966590502-line-1)">14s</text><text class="terminal-1966590502-r2" x="976" y="44.4" textLength="12.2" clip-path="url(#terminal-1966590502-line-1)">
-</text><text class="terminal-1966590502-r4" x="0" y="68.8" textLength="36.6" clip-path="url(#terminal-1966590502-line-2)">│&#160;&#160;</text><text class="terminal-1966590502-r4" x="36.6" y="68.8" textLength="12.2" clip-path="url(#terminal-1966590502-line-2)">⎿</text><text class="terminal-1966590502-r8" x="61" y="68.8" textLength="12.2" clip-path="url(#terminal-1966590502-line-2)">✓</text><text class="terminal-1966590502-r2" x="73.2" y="68.8" textLength="219.6" clip-path="url(#terminal-1966590502-line-2)">&#160;reading&#160;client.ts</text><text class="terminal-1966590502-r2" x="976" y="68.8" textLength="12.2" clip-path="url(#terminal-1966590502-line-2)">
-</text><text class="terminal-1966590502-r4" x="0" y="93.2" textLength="36.6" clip-path="url(#terminal-1966590502-line-3)">│&#160;&#160;</text><text class="terminal-1966590502-r8" x="61" y="93.2" textLength="12.2" clip-path="url(#terminal-1966590502-line-3)">✓</text><text class="terminal-1966590502-r2" x="73.2" y="93.2" textLength="305" clip-path="url(#terminal-1966590502-line-3)">&#160;reading&#160;retry.ts:120-180</text><text class="terminal-1966590502-r2" x="976" y="93.2" textLength="12.2" clip-path="url(#terminal-1966590502-line-3)">
-</text><text class="terminal-1966590502-r4" x="0" y="117.6" textLength="36.6" clip-path="url(#terminal-1966590502-line-4)">│&#160;&#160;</text><text class="terminal-1966590502-r3" x="61" y="117.6" textLength="24.4" clip-path="url(#terminal-1966590502-line-4)">▸&#160;</text><text class="terminal-1966590502-r3" x="85.4" y="117.6" textLength="244" clip-path="url(#terminal-1966590502-line-4)">waiting&#160;for&#160;model&#160;1s</text><text class="terminal-1966590502-r2" x="976" y="117.6" textLength="12.2" clip-path="url(#terminal-1966590502-line-4)">
-</text><text class="terminal-1966590502-r2" x="0" y="142" textLength="36.6" clip-path="url(#terminal-1966590502-line-5)">└─&#160;</text><text class="terminal-1966590502-r1" x="36.6" y="142" textLength="12.2" clip-path="url(#terminal-1966590502-line-5)">◯</text><text class="terminal-1966590502-r3" x="61" y="142" textLength="97.6" clip-path="url(#terminal-1966590502-line-5)">lint-fix</text><text class="terminal-1966590502-r4" x="170.8" y="142" textLength="12.2" clip-path="url(#terminal-1966590502-line-5)">·</text><text class="terminal-1966590502-r5" x="195.2" y="142" textLength="146.4" clip-path="url(#terminal-1966590502-line-5)">nemotron-3.5</text><text class="terminal-1966590502-r4" x="353.8" y="142" textLength="12.2" clip-path="url(#terminal-1966590502-line-5)">·</text><text class="terminal-1966590502-r6" x="378.2" y="142" textLength="36.6" clip-path="url(#terminal-1966590502-line-5)">⚙&#160;2</text><text class="terminal-1966590502-r4" x="427" y="142" textLength="12.2" clip-path="url(#terminal-1966590502-line-5)">·</text><text class="terminal-1966590502-r7" x="451.4" y="142" textLength="36.6" clip-path="url(#terminal-1966590502-line-5)">12s</text><text class="terminal-1966590502-r2" x="976" y="142" textLength="12.2" clip-path="url(#terminal-1966590502-line-5)">
-</text><text class="terminal-1966590502-r4" x="36.6" y="166.4" textLength="12.2" clip-path="url(#terminal-1966590502-line-6)">⎿</text><text class="terminal-1966590502-r8" x="61" y="166.4" textLength="12.2" clip-path="url(#terminal-1966590502-line-6)">✓</text><text class="terminal-1966590502-r2" x="73.2" y="166.4" textLength="427" clip-path="url(#terminal-1966590502-line-6)">&#160;searching&#160;&quot;no-unused-vars&quot;&#160;·&#160;utils</text><text class="terminal-1966590502-r2" x="976" y="166.4" textLength="12.2" clip-path="url(#terminal-1966590502-line-6)">
-</text><text class="terminal-1966590502-r1" x="61" y="190.8" textLength="12.2" clip-path="url(#terminal-1966590502-line-7)">✗</text><text class="terminal-1966590502-r1" x="85.4" y="190.8" textLength="353.8" clip-path="url(#terminal-1966590502-line-7)">running&#160;npm&#160;run&#160;lint&#160;(exit&#160;1)</text><text class="terminal-1966590502-r2" x="976" y="190.8" textLength="12.2" clip-path="url(#terminal-1966590502-line-7)">
-</text><text class="terminal-1966590502-r3" x="61" y="215.2" textLength="24.4" clip-path="url(#terminal-1966590502-line-8)">▸&#160;</text><text class="terminal-1966590502-r3" x="85.4" y="215.2" textLength="244" clip-path="url(#terminal-1966590502-line-8)">waiting&#160;for&#160;model&#160;2s</text><text class="terminal-1966590502-r2" x="976" y="215.2" textLength="12.2" clip-path="url(#terminal-1966590502-line-8)">
+    <text class="terminal-2032604641-r1" x="0" y="20" textLength="12.2" clip-path="url(#terminal-2032604641-line-0)">●</text><text class="terminal-2032604641-r3" x="24.4" y="20" textLength="341.6" clip-path="url(#terminal-2032604641-line-0)">FCC&#160;swarm&#160;(free)&#160;·&#160;3&#160;running</text><text class="terminal-2032604641-r2" x="976" y="20" textLength="12.2" clip-path="url(#terminal-2032604641-line-0)">
+</text><text class="terminal-2032604641-r2" x="0" y="44.4" textLength="36.6" clip-path="url(#terminal-2032604641-line-1)">├─&#160;</text><text class="terminal-2032604641-r1" x="36.6" y="44.4" textLength="12.2" clip-path="url(#terminal-2032604641-line-1)">◯</text><text class="terminal-2032604641-r3" x="61" y="44.4" textLength="97.6" clip-path="url(#terminal-2032604641-line-1)">docs-api</text><text class="terminal-2032604641-r4" x="170.8" y="44.4" textLength="12.2" clip-path="url(#terminal-2032604641-line-1)">·</text><text class="terminal-2032604641-r5" x="195.2" y="44.4" textLength="109.8" clip-path="url(#terminal-2032604641-line-1)">kimi-k3.1</text><text class="terminal-2032604641-r4" x="317.2" y="44.4" textLength="12.2" clip-path="url(#terminal-2032604641-line-1)">·</text><text class="terminal-2032604641-r6" x="341.6" y="44.4" textLength="36.6" clip-path="url(#terminal-2032604641-line-1)">⚙&#160;2</text><text class="terminal-2032604641-r4" x="390.4" y="44.4" textLength="12.2" clip-path="url(#terminal-2032604641-line-1)">·</text><text class="terminal-2032604641-r7" x="414.8" y="44.4" textLength="36.6" clip-path="url(#terminal-2032604641-line-1)">14s</text><text class="terminal-2032604641-r2" x="976" y="44.4" textLength="12.2" clip-path="url(#terminal-2032604641-line-1)">
+</text><text class="terminal-2032604641-r4" x="0" y="68.8" textLength="36.6" clip-path="url(#terminal-2032604641-line-2)">│&#160;&#160;</text><text class="terminal-2032604641-r4" x="36.6" y="68.8" textLength="12.2" clip-path="url(#terminal-2032604641-line-2)">⎿</text><text class="terminal-2032604641-r8" x="61" y="68.8" textLength="12.2" clip-path="url(#terminal-2032604641-line-2)">✓</text><text class="terminal-2032604641-r2" x="73.2" y="68.8" textLength="219.6" clip-path="url(#terminal-2032604641-line-2)">&#160;reading&#160;client.ts</text><text class="terminal-2032604641-r2" x="976" y="68.8" textLength="12.2" clip-path="url(#terminal-2032604641-line-2)">
+</text><text class="terminal-2032604641-r4" x="0" y="93.2" textLength="36.6" clip-path="url(#terminal-2032604641-line-3)">│&#160;&#160;</text><text class="terminal-2032604641-r8" x="61" y="93.2" textLength="12.2" clip-path="url(#terminal-2032604641-line-3)">✓</text><text class="terminal-2032604641-r2" x="73.2" y="93.2" textLength="305" clip-path="url(#terminal-2032604641-line-3)">&#160;reading&#160;retry.ts:120-180</text><text class="terminal-2032604641-r2" x="976" y="93.2" textLength="12.2" clip-path="url(#terminal-2032604641-line-3)">
+</text><text class="terminal-2032604641-r4" x="0" y="117.6" textLength="36.6" clip-path="url(#terminal-2032604641-line-4)">│&#160;&#160;</text><text class="terminal-2032604641-r3" x="61" y="117.6" textLength="24.4" clip-path="url(#terminal-2032604641-line-4)">▸&#160;</text><text class="terminal-2032604641-r3" x="85.4" y="117.6" textLength="244" clip-path="url(#terminal-2032604641-line-4)">waiting&#160;for&#160;model&#160;1s</text><text class="terminal-2032604641-r2" x="976" y="117.6" textLength="12.2" clip-path="url(#terminal-2032604641-line-4)">
+</text><text class="terminal-2032604641-r2" x="0" y="142" textLength="36.6" clip-path="url(#terminal-2032604641-line-5)">├─&#160;</text><text class="terminal-2032604641-r1" x="36.6" y="142" textLength="12.2" clip-path="url(#terminal-2032604641-line-5)">◯</text><text class="terminal-2032604641-r3" x="61" y="142" textLength="97.6" clip-path="url(#terminal-2032604641-line-5)">lint-fix</text><text class="terminal-2032604641-r4" x="170.8" y="142" textLength="12.2" clip-path="url(#terminal-2032604641-line-5)">·</text><text class="terminal-2032604641-r5" x="195.2" y="142" textLength="146.4" clip-path="url(#terminal-2032604641-line-5)">nemotron-3.5</text><text class="terminal-2032604641-r4" x="353.8" y="142" textLength="12.2" clip-path="url(#terminal-2032604641-line-5)">·</text><text class="terminal-2032604641-r6" x="378.2" y="142" textLength="36.6" clip-path="url(#terminal-2032604641-line-5)">⚙&#160;2</text><text class="terminal-2032604641-r4" x="427" y="142" textLength="12.2" clip-path="url(#terminal-2032604641-line-5)">·</text><text class="terminal-2032604641-r7" x="451.4" y="142" textLength="36.6" clip-path="url(#terminal-2032604641-line-5)">12s</text><text class="terminal-2032604641-r2" x="976" y="142" textLength="12.2" clip-path="url(#terminal-2032604641-line-5)">
+</text><text class="terminal-2032604641-r4" x="0" y="166.4" textLength="36.6" clip-path="url(#terminal-2032604641-line-6)">│&#160;&#160;</text><text class="terminal-2032604641-r4" x="36.6" y="166.4" textLength="12.2" clip-path="url(#terminal-2032604641-line-6)">⎿</text><text class="terminal-2032604641-r8" x="61" y="166.4" textLength="12.2" clip-path="url(#terminal-2032604641-line-6)">✓</text><text class="terminal-2032604641-r2" x="73.2" y="166.4" textLength="427" clip-path="url(#terminal-2032604641-line-6)">&#160;searching&#160;&quot;no-unused-vars&quot;&#160;·&#160;utils</text><text class="terminal-2032604641-r2" x="976" y="166.4" textLength="12.2" clip-path="url(#terminal-2032604641-line-6)">
+</text><text class="terminal-2032604641-r4" x="0" y="190.8" textLength="36.6" clip-path="url(#terminal-2032604641-line-7)">│&#160;&#160;</text><text class="terminal-2032604641-r1" x="61" y="190.8" textLength="12.2" clip-path="url(#terminal-2032604641-line-7)">✗</text><text class="terminal-2032604641-r1" x="85.4" y="190.8" textLength="353.8" clip-path="url(#terminal-2032604641-line-7)">running&#160;npm&#160;run&#160;lint&#160;(exit&#160;1)</text><text class="terminal-2032604641-r2" x="976" y="190.8" textLength="12.2" clip-path="url(#terminal-2032604641-line-7)">
+</text><text class="terminal-2032604641-r4" x="0" y="215.2" textLength="36.6" clip-path="url(#terminal-2032604641-line-8)">│&#160;&#160;</text><text class="terminal-2032604641-r3" x="61" y="215.2" textLength="24.4" clip-path="url(#terminal-2032604641-line-8)">▸&#160;</text><text class="terminal-2032604641-r3" x="85.4" y="215.2" textLength="244" clip-path="url(#terminal-2032604641-line-8)">waiting&#160;for&#160;model&#160;2s</text><text class="terminal-2032604641-r2" x="976" y="215.2" textLength="12.2" clip-path="url(#terminal-2032604641-line-8)">
+</text><text class="terminal-2032604641-r2" x="0" y="239.6" textLength="36.6" clip-path="url(#terminal-2032604641-line-9)">└─&#160;</text><text class="terminal-2032604641-r1" x="36.6" y="239.6" textLength="12.2" clip-path="url(#terminal-2032604641-line-9)">◯</text><text class="terminal-2032604641-r3" x="61" y="239.6" textLength="61" clip-path="url(#terminal-2032604641-line-9)">tests</text><text class="terminal-2032604641-r4" x="134.2" y="239.6" textLength="12.2" clip-path="url(#terminal-2032604641-line-9)">·</text><text class="terminal-2032604641-r5" x="158.6" y="239.6" textLength="85.4" clip-path="url(#terminal-2032604641-line-9)">gemma-4</text><text class="terminal-2032604641-r4" x="256.2" y="239.6" textLength="12.2" clip-path="url(#terminal-2032604641-line-9)">·</text><text class="terminal-2032604641-r6" x="280.6" y="239.6" textLength="36.6" clip-path="url(#terminal-2032604641-line-9)">⚙&#160;0</text><text class="terminal-2032604641-r4" x="329.4" y="239.6" textLength="12.2" clip-path="url(#terminal-2032604641-line-9)">·</text><text class="terminal-2032604641-r7" x="353.8" y="239.6" textLength="24.4" clip-path="url(#terminal-2032604641-line-9)">4s</text><text class="terminal-2032604641-r2" x="976" y="239.6" textLength="12.2" clip-path="url(#terminal-2032604641-line-9)">
+</text><text class="terminal-2032604641-r4" x="36.6" y="264" textLength="12.2" clip-path="url(#terminal-2032604641-line-10)">⎿</text><text class="terminal-2032604641-r3" x="61" y="264" textLength="24.4" clip-path="url(#terminal-2032604641-line-10)">▸&#160;</text><text class="terminal-2032604641-r3" x="85.4" y="264" textLength="695.4" clip-path="url(#terminal-2032604641-line-10)">thinking&#160;1s&#160;·&#160;“…eue&#160;tests,&#160;then&#160;run&#160;vitest&#160;on&#160;src/upload”</text><text class="terminal-2032604641-r2" x="976" y="264" textLength="12.2" clip-path="url(#terminal-2032604641-line-10)">
 </text>
     </g>
 </g>

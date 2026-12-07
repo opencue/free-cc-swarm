@@ -46,15 +46,12 @@ Already running Free Claude Code? The installer keeps your keys and only adds th
 ## How routing works
 
 ```mermaid
-flowchart LR
-    You["🧠 Claude Code<br/>plans · verifies"] -->|fcc-worker run| W["⚙️ worker<br/>headless Claude Code"]
-    W --> R{"free-swarm router<br/>healthy model?<br/>provider slot free?"}
-    R --> FCC["Free Claude Code<br/>proxy :8082"]
-    FCC --> N["NVIDIA NIM"]
-    FCC --> O["OpenRouter"]
-    FCC --> C["Cerebras"]
-    W -.->|stalled · timeout · error| R2["next free model"]
-    R2 -.->|still stuck| CL["Claude takes over<br/>+ handoff note"]
+flowchart TD
+    You["🧠 Claude Code · plans and verifies"] -->|fcc-worker run| W["⚙️ free worker"]
+    W --> R{"router: healthy model + free slot"}
+    R --> FCC["Free Claude Code proxy"]
+    FCC --> N["NVIDIA NIM"] & O["OpenRouter"] & C["Cerebras"]
+    W -. stuck .-> R2["next free model"] -. still stuck .-> CL["🛟 Claude takes over"]
 ```
 
 1. **Probe:** `fcc-diag --auto` tests every free model and ranks the healthy ones.
@@ -76,12 +73,13 @@ flowchart LR
 | 🔍 **Free code review** | `fcc-worker review -b origin/main`, ends with `VERDICT: CLEAN\|BLOCKED` |
 | 🧩 **Claude Code skill** | say *"free swarm: …"* and Claude splits, launches and verifies |
 
-<table>
-<tr>
-<td width="50%"><b><code>fcc-worker top</code></b>: every worker, live<br><img src="assets/top-v2.svg" alt="fcc-worker top"></td>
-<td width="50%"><b><code>fcc-worker diag</code></b>: health of every free model<br><img src="assets/diag-v2.svg" alt="fcc-worker diag"></td>
-</tr>
-</table>
+**`fcc-worker top`**: every worker of every session, live
+
+<img src="assets/top-v2.svg" alt="fcc-worker top" width="820">
+
+**`fcc-worker diag`**: a live health check of every free model
+
+<img src="assets/diag-v2.svg" alt="fcc-worker diag" width="820">
 
 ## Free Claude Code + free-swarm
 

@@ -77,12 +77,14 @@ STALL = "open_router throttling/failing (429×7, 200×1)"
 
 # Each scene: (workers, serverstate providers)
 SCENES = [
-    # 1) two workers just started
+    # 1) three workers just started, each on its own free model
     ([worker("1207-101500-docs-api-1", "docs-api", KIMI, 3, 1, []),
-      worker("1207-101502-lint-fix-2", "lint-fix", OR_NEMO, 2, 1, [])], {}),
+      worker("1207-101502-lint-fix-2", "lint-fix", OR_NEMO, 2, 1, []),
+      worker("1207-101515-tests-3", "tests", GEMMA, 1, 1, [])], {}),
     # 2) reading / searching
     ([worker("1207-101500-docs-api-1", "docs-api", KIMI, 14, 1, READ_CLIENT + READ_RETRY),
-      worker("1207-101502-lint-fix-2", "lint-fix", OR_NEMO, 12, 2, GREP_VARS + LINT_FAIL)], {}),
+      worker("1207-101502-lint-fix-2", "lint-fix", OR_NEMO, 12, 2, GREP_VARS + LINT_FAIL),
+      worker("1207-101515-tests-3", "tests", GEMMA, 4, 1, think("Start with the queue tests, then run vitest on src/upload"))], {}),
     # 3) lint-fix waits for the model: open_router 429
     ([worker("1207-101500-docs-api-1", "docs-api", KIMI, 26, 2,
              READ_CLIENT + READ_RETRY + think("The retry section needs the backoff table, so I will add it after the")),
