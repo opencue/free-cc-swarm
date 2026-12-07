@@ -87,7 +87,7 @@ def main():
                 m = RE_RETRY.search(msg)
                 if m:
                     kind = "retry"
-                    retry = "attempt %s, következő próba %ss" % (m.group(2), m.group(3))
+                    retry = "attempt %s, next probe in %ss" % (m.group(2), m.group(3))
                     p = req_prov.get(rid)
                 elif msg.startswith("NIM_ERROR") or "retry exhausted" in msg:
                     kind = "error"

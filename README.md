@@ -14,15 +14,17 @@ Claude session as planner and verifier.
 - **Per-provider slots:** FCC limits concurrency per provider, so fcc-worker does too
   (NVIDIA 3, OpenRouter 4, Cerebras 1 by default; a provider answering mostly 429 gets fewer).
   A worker whose provider is full moves to a model on a provider with room; only when all are
-  full does it wait in a queue (`⏳ sorban vár`) instead of stalling inside the server.
+  full does it wait in a queue (`⏳ queued for a free slot`) instead of stalling inside the server.
 - **Live HUD:** in the Claude Code status line and in tmux (`prefix + F`): model, tool count,
-  time, and the last steps of every worker (`✓ olvas foo.ts` … `▸ gondolkodik 3s · „…"`), with
-  the live thinking text and the provider state while waiting (`· nvidia_nim 429 → újrapróba 8.9s`).
+  time, and the last steps of every worker (`✓ reading foo.ts` … `▸ thinking 3s · “…”`), with
+  the live thinking text and the provider state while waiting (`· nvidia_nim 429 → retry in 8.9s`).
 - **Stall diagnosis:** when a worker stalls, the server log of that window is analysed
-  (per-provider 429 / 5xx / timeouts, overload), shown in the HUD (`⚕ váltás oka: …`) and the
+  (per-provider 429 / 5xx / timeouts, overload), shown in the HUD (`⚕ switched from …: …`) and the
   failing model is kept out of rotation for 10 minutes.
 - **Free review:** `fcc-worker review -d <worktree> -b <base>` ends with `VERDICT: CLEAN|BLOCKED`.
-- **Skill:** say *"free swarm: …"* (or *"ingyenes swarmmal …"*) in Claude Code.
+- **Skill:** say *"free swarm: …"* in Claude Code (Hungarian *"ingyenes swarmmal …"* works too).
+- **Language:** English by default; follows Claude Code's `language` setting (Hungarian
+  supported), or force it with `FCC_LANG=en|hu`.
 
 ![Claude Code status line with the free swarm HUD](assets/hud.svg)
 

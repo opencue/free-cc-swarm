@@ -21,6 +21,35 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
+
+def _ui_lang():
+    v = os.environ.get("FCC_LANG", "")
+    if not v:
+        for base in (os.environ.get("CLAUDE_CONFIG_DIR", ""), os.path.expanduser("~/.claude")):
+            try:
+                v = str(json.load(open(os.path.join(base, "settings.json"))).get("language", "")) if base else ""
+            except Exception:
+                v = ""
+            if v:
+                break
+    return "hu" if v.lower().startswith(("hu", "magyar")) else "en"
+
+
+_EN = [("worker fut (szolgáltatónként ", "workers running ("), ("párhuzamos kérés)", "parallel requests per provider)"),
+       ("← sorban állnak", "← queued"), ("hibaarány", "error rate"), ("kérés → sikeresség", "requests → success"),
+       ("nincs kérés", "no requests")]
+if _ui_lang() == "en":
+    import builtins as _b
+    _p = _b.print
+    def print(*a, **k):
+        a = list(a)
+        for i, x in enumerate(a):
+            if isinstance(x, str):
+                for hu, en in _EN:
+                    x = x.replace(hu, en)
+                a[i] = x
+        _p(*a, **k)
+
 HOST = "http://127.0.0.1:8082"
 ENV = Path.home() / ".fcc/.env"
 LOG = Path.home() / ".fcc/logs/server.log"
@@ -176,7 +205,7 @@ def main():
 
     rows = running_workers()
     print(f"  load        {len(rows)} worker fut (szolgáltatónként {conc} párhuzamos kérés)"
-          + (c("  ← sorban állnak", "33") if len(rows) > int(conc) else ""))
+          + (c("  ← sorban állnak", "33") if len(rows) > int(conc) * 3 else ""))
     for name, sess, el in rows:
         print(f"              ◯ {name:<14} session {sess}  {el // 60}m {el % 60}s")
 

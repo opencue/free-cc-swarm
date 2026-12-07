@@ -439,6 +439,20 @@ claim_slot() {  # per-provider slots; may switch to a model on a provider with r
   done
 }
 
+# UI language: FCC_LANG, else Claude Code's "language" setting; English by default.
+ui_lang() {
+  local v=${FCC_LANG:-} d
+  if [ -z "$v" ]; then
+    for d in "${CLAUDE_CONFIG_DIR:-}" "$HOME/.claude"; do
+      [ -n "$d" ] && [ -f "$d/settings.json" ] || continue
+      v=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("language",""))' "$d/settings.json" 2>/dev/null)
+      [ -n "$v" ] && break
+    done
+  fi
+  case "${v,,}" in hu*|magyar*) echo hu ;; *) echo en ;; esac
+}
+t() { [ "$(ui_lang)" = hu ] && printf '%s' "$1" || printf '%s' "$2"; }  # t "magyar" "english"
+
 is_running() { [ ! -f "$1/exit" ] && [ -f "$1/pid" ] && kill -0 "$(cat "$1/pid")" 2>/dev/null; }
 
 # Push the running count into a tmux option; the status bar only reads it
@@ -448,7 +462,7 @@ tmux_update() {
   local n=0 w
   for w in "$ROOT"/*/; do is_running "${w%/}" && n=$((n + 1)); done
   if [ "$n" -gt 0 ]; then
-    tmux set -g @fcc_workers "FCC ◯ $n fut" 2>/dev/null || true
+    tmux set -g @fcc_workers "FCC ◯ $n $(t fut running)" 2>/dev/null || true
   else
     tmux set -gu @fcc_workers 2>/dev/null || true
   fi
@@ -553,8 +567,8 @@ cmd_takeover() {
   local w n=0
   while read -r w; do
     [ -n "$w" ] || continue
-    [ "$(meta_get "$w" phase)" = claude ] && { echo "már Claude-on fut: $(basename "$w")"; continue; }
-    touch "$w/ctl.takeover"; n=$((n + 1)); echo "Claude átveszi → $(basename "$w")"
+    [ "$(meta_get "$w" phase)" = claude ] && { echo "$(t "már Claude-on fut" "already on Claude"): $(basename "$w")"; continue; }
+    touch "$w/ctl.takeover"; n=$((n + 1)); echo "$(t "Claude átveszi" "Claude takes over") → $(basename "$w")"
   done < <(resolve_ids "${1:-}")
   [ $n -gt 0 ] || die "no running free worker matches '${1:-}'"
 }
@@ -592,9 +606,9 @@ cmd_top() {  # live view of ALL workers (every session); Ctrl-C to quit
     for w in "$ROOT"/*/; do is_running "${w%/}" && running=$((running + 1)); done
     local out
     out=$(echo '{"session_id":"*"}' | FCC_HUD_ALL=1 COLUMNS=$(tput cols 2>/dev/null || echo 100) "$HOME/.local/bin/claude-fcc-hud")
-    printf '\033[H%s\n%s\n\n\033[2m%s · stop <id|all> · takeover <id> · retry <id> · Ctrl-C kilép\033[0m\033[J' \
-      "Fut: $running worker" \
-      "${out:-nincs futó worker}" \
+    printf '\033[H%s\n%s\n\n\033[2m%s · stop <id|all> · takeover <id> · retry <id> · Ctrl-C $(t kilép quit)\033[0m\033[J' \
+      "$(t Fut Running): $running worker" \
+      "${out:-$(t "nincs futó worker" "no running workers")}" \
       "$(date +%T)"
     sleep 1
   done
