@@ -161,8 +161,9 @@ tool. Workers never commit, never push, and cannot spawn agents.
    room, it queues.
 4. With no probe data, it uses the server's default `MODEL` from `~/.fcc/.env`. Without one,
    Claude Code would send its own model name, which FCC does not know.
-5. On a stall, timeout, error, or a "done" without tool calls, it tries one more free model
-   (`FCC_FREE_RETRIES`), then Claude.
+5. On a stall, timeout, error, a "done" without tool calls, or a write task that reports
+   "done" but changed no file (`FCC_REQUIRE_WRITES=0` turns this off), it tries one more free
+   model (`FCC_FREE_RETRIES`), then Claude.
 
 **Cooldown:** a model that is itself at fault sits out for 10 minutes. A provider-wide 429 storm
 lowers that provider's slots instead. The last two usable models are never cooled.
@@ -176,6 +177,7 @@ lowers that provider's slots instead. The last two usable models are never coole
 - Slots: `FCC_MAX_NVIDIA_NIM` (3), `FCC_MAX_OPEN_ROUTER` (4), `FCC_MAX_CEREBRAS` (1), or
   `FCC_MAX_WORKERS` for all. These are capped by the server's `PROVIDER_MAX_CONCURRENCY`.
 - `FCC_STALL` (seconds of silence before a stall, 150), `FCC_FREE_RETRIES` (1),
+  `FCC_REQUIRE_WRITES` (1: a write task must change a file),
   `FCC_CLAUDE_MODEL` (takeover model, `sonnet`), `FCC_CLAUDE_BIN`, `FCC_LANG=en|hu`
   (otherwise Claude Code's `language` setting is used).
 - Worker files: `~/.fcc/workers/<id>/{meta,out.json,attempts.log,diag.txt}`.
