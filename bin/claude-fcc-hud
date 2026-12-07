@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Claude-style status-line block for fcc-worker workers of the current session.
+
+  ● FCC swarm (ingyenes) · 2 fut
+  ├─ ◯ diag-cache · nemotron-3-ultra · 12 eszköz · 2m 10s
+  │  ⎿ ír fcc-diag
+  └─ ◉ hud · Claude átvette (elakadt) · 3 eszköz · 40s
+     ⎿ olvas claude-fcc-hud
+
+Reads the status-line JSON on stdin (session_id) and ~/.fcc/workers/<id>/
+(meta, pid, exit, out.json stream-json log) written by ~/.local/bin/fcc-worker.
+"""
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(os.environ.get("FCC_WORKER_DIR", Path.home() / ".fcc/workers"))
+QUIET_WARN = 90  # seconds without a new stream event → show a stall warning
+VERBS = {"Read": "olvas", "Edit": "ír", "MultiEdit": "ír", "Write": "ír", "NotebookEdit": "ír",
+         "Bash": "futtat", "Grep": "keres", "Glob": "keres", "WebFetch": "web", "WebSearch": "web",
+         "TodoWrite": "tervez"}
+REASONS = {"timeout": "időtúllépés", "stalled": "elakadt", "failed": "hiba", "review": "review-ellenőrzés", "nofree": "nincs élő ingyenes modell", "denied": "tiltott eszköz", "notools": "nem hívott eszközt", "manual": "kézi átvétel"}
+
+try:
+    session = json.load(sys.stdin).get("session_id")
+except (ValueError, AttributeError):
+    session = None
+if not isinstance(session, str) or not session:
+    sys.exit(0)
+
+
+def meta(path):
+    out = {}
+    try:
+        for line in path.read_text().splitlines():
+            k, sep, v = line.partition("=")
+            if sep:
+                out[k] = v
+    except OSError:
+        pass
+    return out
+
+
+def alive(worker):
+    if (worker / "exit").exists():
+        return False
+    try:
+        os.kill(int((worker / "pid").read_text().strip()), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def timer(sec):
+    h, rest = divmod(max(0, int(sec)), 3600)
+    m, s = divmod(rest, 60)
+    return f"{h}h {m}m" if h else f"{m}m {s}s" if m else f"{s}s"
+
+
+def clean(text, n=60):
+    text = " ".join("".join(ch if ch.isprintable() else " " for ch in str(text)).split())
+    return text[:n]
+
+
+def describe(block):
+    kind = block.get("type")
+    if kind == "tool_use":
+        name = block.get("name", "?")
+        args = block.get("input") or {}
+        target = args.get("file_path") or args.get("path") or args.get("notebook_path")
+        if target:
+            target = os.path.basename(str(target).rstrip("/")) or target
+        elif name == "Bash":
+            target = clean(args.get("command", ""), 48)
+        elif name in ("Grep", "Glob"):
+            target = clean(args.get("pattern", ""), 40)
+        else:
+            target = ""
+        return f"{VERBS.get(name, name.lower())} {target}".strip()
+    if kind == "thinking":
+        return "gondolkodik"
+    if kind == "text":
+        return "válaszol"
+    return None
+
+
+TAIL = 256 << 10
+TARGET_RE = re.compile(r'"(file_path|path|command|pattern)"\s*:\s*"((?:[^"\\]|\\.)*)')
+
+
+def partial_target(buf):
+    m = TARGET_RE.search(buf)
+    if not m:
+        return ""
+    key, val = m.group(1), m.group(2).replace("\\n", " ").replace('\\"', '"').replace("\\\\", "\\")
+    if key in ("file_path", "path"):
+        return os.path.basename(val.rstrip("/")) or val
+    return clean(val, 40)
+
+
+def activity(log):
+    """(steps, tool-use count, seconds since last event) from a stream-json log tail."""
+    try:
+        st = log.stat()
+        quiet = time.time() - st.st_mtime
+        with log.open("rb") as fh:
+            whole = fh.read() if st.st_size <= 4 << 20 else b""
+            if not whole:
+                fh.seek(max(0, st.st_size - TAIL))
+                data = fh.read()
+                data = data.split(b"\n", 1)[1] if st.st_size > TAIL and b"\n" in data else data
+            else:
+                data = whole[-TAIL:]
+                if len(whole) > TAIL and b"\n" in data:
+                    data = data.split(b"\n", 1)[1]
+    except OSError:
+        return ["indul"], 0, 0.0
+    tools = 0
+    if whole:
+        for raw in whole.splitlines():
+            if b'"tool_use"' in raw and b"content_block_start" in raw:
+                tools += 1
+    lines = whole.splitlines() if whole else data.splitlines()
+    steps = []
+
+    def push(label):
+        if not steps or steps[-1] != label:
+            steps.append(label)
+
+    buf, name, delta = "", "", ""
+    for raw in lines:
+        if whole:
+            if b"thinking_delta" in raw:
+                delta = "gondolkodik"
+                continue
+            if b"text_delta" in raw:
+                delta = "válaszol"
+                continue
+        try:
+            ev = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        etype = ev.get("type")
+        if etype == "stream_event":
+            e = ev.get("event")
+            if not isinstance(e, dict):
+                continue
+            et = e.get("type")
+            if et == "content_block_start":
+                cb = e.get("content_block") or {}
+                kind = cb.get("type")
+                if kind == "thinking":
+                    push("gondolkodik")
+                elif kind == "text":
+                    push("válaszol")
+                elif kind == "tool_use":
+                    name, buf = str(cb.get("name", "?")), ""
+                    push(f"eszközt hív: {name}")
+            elif et == "content_block_delta":
+                d = e.get("delta") or {}
+                if d.get("type") == "input_json_delta" and name and steps and steps[-1].startswith("eszközt hív: "):
+                    buf += d.get("partial_json") or ""
+                    tgt = partial_target(buf)
+                    if tgt:
+                        steps[-1] = f"eszközt hív: {name} {tgt}"
+        elif etype == "assistant":
+            blocks = (ev.get("message") or {}).get("content") or []
+            if blocks and isinstance(blocks[-1], dict) and blocks[-1].get("type") == "tool_use":
+                push("végrehajtja: " + (describe(blocks[-1]) or "?"))
+        elif etype == "user":
+            push("vár a modellre")
+        elif etype == "result":
+            push("befejezi")
+    if not steps and delta:
+        steps.append(delta)
+    return steps or ["indul"], tools, quiet
+
+
+ALIASES = {"nemotron-3-ultra-550b-a55b": "nemotron-ultra", "nemotron-3.5-super-vl": "nemotron-3.5",
+           "gpt-oss-120b": "gpt-oss", "kimi-k3.1-pro": "kimi-k3.1", "step-5-preview": "step-5",
+           "gemma-4-31b": "gemma-4"}
+
+
+def alias(model):
+    if not model:
+        return "—"
+    base = re.sub(r":free$", "", model.rsplit("/", 1)[-1])
+    return ALIASES.get(base, base[:16])
+
+
+rows = []
+if ROOT.is_dir():
+    for worker in sorted(ROOT.iterdir()):
+        info = meta(worker / "meta")
+        if (info.get("session") != session and not os.environ.get("FCC_HUD_ALL")) or not (os.environ.get("FCC_HUD_FORCE_ALIVE") or alive(worker)):
+            continue
+        started = int(info["started"]) if info.get("started", "").isdigit() else int(time.time())
+        model = info.get("model", "")
+        model = alias(model)
+        phase = info.get("phase", "fcc")
+        if phase == "claude":
+            why = info.get("takeover_reason", "")
+            model = (f"Claude átvette ({REASONS.get(why, why)})" if why
+                     else f"Claude · {os.environ.get('FCC_CLAUDE_MODEL', 'sonnet')}")
+        if "kind" not in info:  # launched by an older fcc-worker: plain JSON, no live events
+            act, tools, quiet = ["régi formátum — csak a végén látszik"], "?", 0.0
+        else:
+            act, tools, quiet = activity(worker / "out.json")
+        rows.append((info.get("name") or worker.name, model, phase, act, tools, quiet,
+                     time.time() - started, info.get("stall_diag", "")))
+
+if not rows:
+    sys.exit(0)
+
+columns = os.environ.get("COLUMNS", "")
+width = max(30, int(columns) - 4) if re.fullmatch(r"[0-9]{1,5}", columns) else 100
+color = "NO_COLOR" not in os.environ
+
+
+def paint(value, style):
+    return f"\033[{style}m{value}\033[0m" if color and value else value
+
+
+def fit(value, n):
+    return value if len(value) <= n else value[: max(0, n - 1)] + "…"
+
+
+print(paint("●", "35") + " " + paint(f"FCC swarm (ingyenes) · {len(rows)} fut", "1;35"))
+for i, (name, model, phase, act, tools, quiet, elapsed, diag) in enumerate(rows):
+    last = i == len(rows) - 1
+    branch, stem = ("└─", "   ") if last else ("├─", "│  ")
+    dot = paint("◉", "33") if phase == "claude" else paint("◯", "35")
+    mtxt, ttxt = model, timer(elapsed)
+    fixed = len(f"{branch} X {'' } · {mtxt} · ⚙ {tools} · {ttxt}") 
+    shown_name = fit(name, max(4, width - fixed))
+    head = (f"{branch} {dot} {paint(shown_name, '1;35' if phase != 'claude' else '1;33')}"
+            f" {paint('·', '2')} {paint(mtxt, '1;36' if phase != 'claude' else '1;33')}"
+            f" {paint('·', '2')} {paint('⚙ ' + str(tools), '1')} {paint('·', '2')} {paint(ttxt, '33')}")
+    try:
+        nsteps = max(1, int(os.environ.get("FCC_HUD_STEPS", "4")))
+    except ValueError:
+        nsteps = 4
+    shown = act[-nsteps:]
+    print(head)
+    if diag:
+        print(paint(stem, '2') + paint('⚕ diag: ' + fit(diag, max(10, width - 12)), '33'))
+    for j, step in enumerate(shown):
+        cur = j == len(shown) - 1
+        lead = paint(stem, "2") + (paint("⎿", "2") + " " if j == 0 else "  ")
+        room = width - 5  # stem(3) + "⎿ "/indent(2)
+        if cur:
+            text = step if step == "befejezi" else f"{step} {int(quiet)}s"
+            warn = warn_plain = ""
+            if quiet >= QUIET_WARN and step != "befejezi":
+                warn_plain = "  ⚠ " + timer(quiet) + " csend"
+                warn = "  " + paint("⚠ " + timer(quiet) + " csend", "33")
+            text = fit(text, max(10, room - 2 - len(warn_plain)))
+            print(f"{lead}{paint('▸ ', '1;35')}{paint(text, '1;35')}{warn}")
+        else:
+            print(f"{lead}{paint('✓', '32')} {fit(step, max(10, room - 2))}")

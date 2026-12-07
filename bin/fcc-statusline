@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Minimal Claude Code status line: the FCC swarm HUD only.
+# If you already have a status line script, add instead:
+#   fcc=$(printf '%s' "$input" | "$HOME/.local/bin/claude-fcc-hud" 2>/dev/null); [ -n "$fcc" ] && printf '\n%s' "$fcc"
+input=$(cat)
+printf '%s' "$input" | "$HOME/.local/bin/claude-fcc-hud" 2>/dev/null

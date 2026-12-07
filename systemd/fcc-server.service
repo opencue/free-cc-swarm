@@ -1,0 +1,14 @@
+[Unit]
+Description=Free Claude Code proxy (fcc-server, 127.0.0.1:8082)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/fcc-server
+Restart=on-failure
+RestartSec=5
+Environment=BROWSER=true
+UnsetEnvironment=OPENROUTER_API_KEY CEREBRAS_API_KEY GROQ_API_KEY
+
+[Install]
+WantedBy=default.target

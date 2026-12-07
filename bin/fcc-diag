@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""fcc-diag — health, load and model routing diagnostics for the free FCC swarm.
+
+  fcc-diag            probe every model in the routing chain, show load + recent errors
+  fcc-diag --auto     same, then route: best healthy model first, healthy fallbacks next,
+                      unhealthy last (writes MODEL / MODEL_FALLBACKS via the Admin API)
+  fcc-diag --quick    skip the model probes (load + log stats only)
+
+Quality order (best first) comes from real coding benchmarks on this machine;
+edit QUALITY to change it. Keys are never printed.
+"""
+import concurrent.futures as cf
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+HOST = "http://127.0.0.1:8082"
+ENV = Path.home() / ".fcc/.env"
+LOG = Path.home() / ".fcc/logs/server.log"
+WORKERS = Path.home() / ".fcc/workers"
+CACHE = Path(os.getenv("FCC_DIAG_CACHE", Path.home() / ".fcc/diag.json"))
+
+# Best → worst for agentic coding (tool use + code), measured 2026-12-07.
+QUALITY = [
+    "nvidia_nim/moonshotai/kimi-k3.1-pro",
+    "nvidia_nim/stepfun-ai/step-5-preview",
+    "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+    "open_router/google/gemma-4-31b-it:free",
+    "open_router/nvidia/nemotron-3.5-super-vl:free",
+    "cerebras/gpt-oss-120b",
+]
+PROBE_TIMEOUT = 75
+SLOW = 45.0
+
+TOOLS = [{"name": "write_file", "description": "Write content to a file",
+          "input_schema": {"type": "object", "properties": {"path": {"type": "string"},
+                           "content": {"type": "string"}}, "required": ["path", "content"]}}]
+
+
+def c(text, code):
+    return f"\033[{code}m{text}\033[0m" if sys.stdout.isatty() else text
+
+
+def env_values():
+    out = {}
+    if ENV.exists():
+        for line in ENV.read_text().splitlines():
+            k, sep, v = line.partition("=")
+            if sep and not line.startswith("#"):
+                out[k.strip()] = v.strip().strip('"')
+    return out
+
+
+def server_ok():
+    try:
+        urllib.request.urlopen(HOST + "/v1/models", timeout=5)
+        return True
+    except Exception:
+        return False
+
+
+# Probes go straight to each provider (OpenAI-compatible APIs), bypassing FCC's own
+# admission queue — otherwise a busy swarm makes every model look "down".
+PROVIDERS = {
+    "nvidia_nim": ("https://integrate.api.nvidia.com/v1/chat/completions", "NVIDIA_NIM_API_KEY"),
+    "open_router": ("https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY"),
+    "cerebras": ("https://api.cerebras.ai/v1/chat/completions", "CEREBRAS_API_KEY"),
+}
+ENV_CACHE = {}
+
+
+def probe(model):
+    provider, _, upstream = model.partition("/")
+    if provider not in PROVIDERS:
+        return model, "skip", 0.0, "no direct probe"
+    url, key_name = PROVIDERS[provider]
+    key = ENV_CACHE.get(key_name, "").split(",")[0].strip()
+    if not key:
+        return model, "no-key", 0.0, key_name
+    tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                                "parameters": t["input_schema"]}} for t in TOOLS]
+    body = {"model": upstream, "max_tokens": 1500, "tools": tools,
+            "messages": [{"role": "user", "content": "Create prime.py containing is_prime(n)."}]}
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json",
+                                          "Authorization": "Bearer " + key,
+                                          "User-Agent": "fcc-diag"})
+    start = time.time()
+    try:
+        r = json.load(urllib.request.urlopen(req, timeout=PROBE_TIMEOUT))
+        took = time.time() - start
+        calls = (r.get("choices") or [{}])[0].get("message", {}).get("tool_calls") or []
+        ok = any("def is_prime" in (c.get("function", {}).get("arguments") or "") for c in calls)
+        return model, ("ok" if ok and took < SLOW else "slow" if ok else "bad-output"), took, ""
+    except urllib.error.HTTPError as e:
+        return model, ("limited" if e.code == 429 else "down"), time.time() - start, f"HTTP {e.code}"
+    except Exception as e:  # timeout, connection reset
+        return model, "down", time.time() - start, type(e).__name__
+
+
+def log_stats(minutes=60):
+    stats = {"ok": 0, "503": 0, "429": 0, "410": 0, "timeout": 0, "fallback": 0}
+    if not LOG.exists():
+        return stats
+    since = datetime.now() - timedelta(minutes=minutes)
+    with LOG.open(errors="replace") as fh:
+        for line in fh:
+            m = re.match(r'\{"time": "(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)', line)
+            if not m or datetime.strptime(m[1], "%Y-%m-%d %H:%M:%S") < since:
+                continue
+            if "HTTP Request: POST" in line:
+                if '200 OK' in line:
+                    stats["ok"] += 1
+                for code in ("503", "429", "410"):
+                    if f'"HTTP/1.1 {code}' in line:
+                        stats[code] += 1
+            if "APITimeoutError" in line or "ReadTimeout" in line:
+                stats["timeout"] += 1
+            if "fallback" in line.lower():
+                stats["fallback"] += 1
+    return stats
+
+
+def running_workers():
+    rows = []
+    if WORKERS.is_dir():
+        for w in sorted(WORKERS.iterdir()):
+            if (w / "exit").exists():
+                continue
+            try:
+                pid = int((w / "pid").read_text())
+                Path(f"/proc/{pid}").stat()
+            except (OSError, ValueError):
+                continue
+            meta = dict(l.split("=", 1) for l in (w / "meta").read_text().splitlines() if "=" in l)
+            started = int(meta.get("started", "0")) if meta.get("started", "").isdigit() else 0
+            rows.append((meta.get("name", w.name), meta.get("session", "")[:8],
+                         int(time.time()) - started if started else 0))
+    return rows
+
+
+def apply(values):
+    req = urllib.request.Request(HOST + "/admin/api/config/apply",
+                                 data=json.dumps({"values": values}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    d = json.load(urllib.request.urlopen(req, timeout=15))
+    return d.get("applied"), d.get("errors")
+
+
+def main():
+    auto = "--auto" in sys.argv
+    quick = "--quick" in sys.argv
+    print(c("FCC diag", "1;35"), datetime.now().strftime("%H:%M:%S"))
+
+    active = subprocess.run(["systemctl", "--user", "is-active", "fcc-server"],
+                            capture_output=True, text=True).stdout.strip()
+    up = server_ok()
+    print(f"  server      {c(active, '32' if active == 'active' else '31')}  api {c('up', '32') if up else c('DOWN', '31')}")
+    if not up:
+        print("  → systemctl --user restart fcc-server ; journalctl --user -u fcc-server -n 50")
+        return 2
+
+    env = env_values()
+    ENV_CACHE.update(env)
+    chain = [env.get("MODEL", "")] + [m for m in env.get("MODEL_FALLBACKS", "").split(",") if m]
+    keys = [k[:-8].lower() for k in env if k.endswith("_API_KEY")]
+    conc = env.get("PROVIDER_MAX_CONCURRENCY", "2")
+    print(f"  providers   {', '.join(keys) or '—'}   concurrency {conc}   read-timeout {env.get('HTTP_READ_TIMEOUT', '120')}s")
+
+    rows = running_workers()
+    print(f"  load        {len(rows)} worker fut (limit {conc} párhuzamos kérés)"
+          + (c("  ← sorban állnak", "33") if len(rows) > int(conc) else ""))
+    for name, sess, el in rows:
+        print(f"              ◯ {name:<14} session {sess}  {el // 60}m {el % 60}s")
+
+    s = log_stats()
+    total = s["ok"] + s["503"] + s["429"] + s["410"]
+    err = s["503"] + s["429"] + s["timeout"]
+    rate = (err / (total + s["timeout"]) * 100) if (total + s["timeout"]) else 0
+    color = "32" if rate < 10 else "33" if rate < 30 else "31"
+    print(f"  last 60m    {s['ok']} ok · {s['503']}×503 · {s['429']}×429 · {s['timeout']}× timeout · "
+          f"{s['fallback']}× fallback  → hibaarány {c(f'{rate:.0f}%', color)}")
+
+    try:
+        j = subprocess.run(["journalctl", "--user", "-u", "fcc-server", "--since", "-60min", "--no-pager"],
+                           capture_output=True, text=True, timeout=10)
+        if j.returncode == 0:
+            matches = re.findall(r'"POST /v1/(messages|chat/completions|responses)[^"]*" (\d{3})', j.stdout)
+            total = len(matches)
+            if total:
+                ok = sum(1 for _, code in matches if code.startswith("2"))
+                pct = ok / total * 100
+                col = "32" if pct >= 95 else "33" if pct >= 80 else "31"
+                print(f"  client 60m  {ok} ok / {total} kérés → sikeresség {c(f'{pct:.0f}%', col)}")
+            else:
+                print(c("  client 60m  nincs kérés", "33"))
+    except Exception:
+        pass
+
+    if quick:
+        return 0
+
+    models = list(dict.fromkeys([m for m in chain if m] + QUALITY))
+    print(f"  probing {len(models)} models (≤{PROBE_TIMEOUT}s, parallel)…")
+    with cf.ThreadPoolExecutor(len(models)) as ex:
+        results = {m: r for m, *r in ex.map(probe, models)}
+    rank = {m: i for i, m in enumerate(QUALITY)}
+    for m in sorted(models, key=lambda m: rank.get(m, 99)):
+        state, took, why = results[m]
+        col = {"ok": "32", "slow": "33"}.get(state, "31")
+        mark = "★" if m == chain[0] else " "
+        print(f"   {mark} {c(state.ljust(10), col)} {took:5.1f}s  {m} {why}")
+
+    def order_key(m):
+        state = results[m][0]
+        tier = 0 if state == "ok" else 1 if state == "slow" else 2 if state == "limited" else 3
+        return (tier, rank.get(m, 99))
+
+    best = sorted(models, key=order_key)
+    healthy = [m for m in best if results[m][0] in ("ok", "slow")]
+    print(f"  best now    {c(healthy[0], '1;32') if healthy else c('none healthy', '31')}")
+
+    # write cache
+    states = {m: {"state": results[m][0], "seconds": round(results[m][1], 2)} for m in models}
+    cache_data = {"ts": int(time.time()), "ranked": best, "healthy": healthy, "states": states}
+    tmp = CACHE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cache_data))
+    tmp.replace(CACHE)
+    if auto:
+        if not healthy:
+            print(c("  auto: no healthy model — routing left unchanged", "31"))
+            return 1
+        new_model, fallbacks = best[0], best[1:]
+        if [new_model] + fallbacks == chain:
+            print("  auto: routing already optimal")
+        else:
+            ok, errors = apply({"MODEL": new_model, "MODEL_FALLBACKS": ",".join(fallbacks)})
+            print(f"  auto: MODEL={new_model}  ({len(fallbacks)} fallbacks) → "
+                  + (c("applied", "32") if ok else c(f"FAILED {errors}", "31")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

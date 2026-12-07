@@ -1,0 +1,124 @@
+---
+name: free-swarm
+description: >
+  Use when the user says "ingyenes", "ingyen", "free swarm", "ingyenes swarm",
+  "free workers", "fcc swarm", "kimi swarm", or asks to run work on free models.
+  Splits the task and fans it out to headless Claude Code workers on free models
+  (Free Claude Code proxy: Kimi K3.1 Pro on NVIDIA NIM, OpenRouter/Cerebras
+  fallbacks) via `fcc-worker`, then verifies the results itself.
+category: orchestration
+---
+
+# Free swarm (FCC workers)
+
+Run a swarm of **headless Claude Code workers on free models** through the local
+Free Claude Code (FCC) proxy. The main session stays planner and verifier; the
+workers do the bounded, checkable pieces. Nothing here spends Claude or Codex quota.
+
+## Preconditions (check once, fast)
+
+```bash
+systemctl --user is-active fcc-server   # must print "active"
+command -v fcc-worker                   # the launcher
+```
+
+- Not active → `systemctl --user restart fcc-server`, then re-check.
+- `fcc-worker` or the service missing → FCC is not installed on this machine. Say so
+  in one line and fall back to the normal swarm lane (Codex, then Claude agents).
+- Models, fallbacks and keys live in `~/.fcc/.env` (Admin UI:
+  http://127.0.0.1:8082/admin). Never print or echo API keys.
+
+Routing is automatic: `fcc-worker run` refreshes model health (`fcc-diag --auto`) when
+the cache is older than 15 minutes. Run it by hand to see the state:
+
+```bash
+fcc-worker diag          # add --auto to re-route now
+```
+
+It probes each model **directly at its provider** (not through FCC's queue), shows
+load, upstream errors and the client-facing success rate, puts the best healthy model
+first, and caches the healthy list in `~/.fcc/diag.json`. `fcc-worker run` spreads
+workers round-robin over that list — each worker gets a different model/provider, so
+one provider's rate limit does not throttle the whole swarm. Pin one with `-m <model>`.
+Upstream 429/503 counts are normal on free tiers; act only if the client-facing success
+rate drops below ~95%.
+
+## Protocol
+
+1. **Split** the work into independent tasks with **disjoint files/dirs**. State the
+   split in one short list before launching. Default 3, max 4 at once
+   (`PROVIDER_MAX_CONCURRENCY=4`; more only queues).
+2. **Isolate edits.** Workers that edit files run in a git worktree or scratch dir,
+   never in a repo's primary checkout. Read-only workers may point at the checkout.
+3. **Launch all workers in one message**, each self-contained:
+   ```bash
+   fcc-worker run -n <short-name> -d <dir> -a read|write|"<tools>" -t <seconds> [-m <model>|claude] "<task>"
+   ```
+   - `-a read` (default: `Read,Glob,Grep`) for lookups; `-a write` (`Read,Glob,Grep,Edit,Write,Bash`)
+     for edits — only in a worktree/scratch dir. An explicit comma list also works.
+   - `-m claude` runs that worker on real Claude (mixed swarm); `-m <provider/model>` pins a
+     free model; default is round-robin over the healthy models.
+   - **Automatic Claude takeover**: a free worker that times out, goes silent for 150 s
+     (`FCC_STALL`), fails, hits a denied tool, or claims done without a real tool call is
+     re-run on Claude automatically (`-F off` disables). The HUD shows "Claude átvette (…)".
+   - Never pass or ask for `--dangerously-skip-permissions`.
+   - `-t`: 600 for small tasks, 900–1200 for larger ones.
+   - The task text names: goal, exact files it owns, files it must not touch, the
+     check that proves it done, and "do not commit, do not push".
+4. **Wait without polling in a tight loop** — one background wait:
+   ```bash
+   until ! fcc-worker status | grep -q running; do sleep 10; done; fcc-worker status
+   ```
+   Workers show live in the Claude status line — per worker: model, tool-call count,
+   elapsed time and the current step (`⎿ olvas foo.ts`, `⎿ futtat npm test`), with a
+   silence warning — and in tmux (`FCC ◯ N fut`).
+5. **Collect**: `fcc-worker result <id>` per worker; `fcc-worker log <id>` on failure.
+6. **Verify yourself**: read each diff, run the checks. A worker's "done" is a claim.
+   Re-run failed / `timeout` / `stalled` / `denied` / `stopped` workers with
+   `fcc-worker retry <id>` (add `-m claude` when a free model already failed it).
+7. Report: per worker one line (done / taken over by Claude / failed), then what is verified.
+
+## Managing a running swarm
+
+`<id>` may be any unique part of the worker id or name (e.g. `ctl-a`); `all` targets every
+running worker.
+
+| Situation | Command |
+|---|---|
+| See every worker live (all sessions) | `fcc-worker top` — tmux: `prefix + F` popup |
+| One-shot overview | `fcc-worker status` |
+| Worker goes the wrong way / no longer needed | `fcc-worker stop <id\|all>` (no Claude takeover) |
+| Free model is too slow or weak for this task | `fcc-worker takeover <id\|all>` — re-runs it on Claude now |
+| Re-run a finished/stopped task | `fcc-worker retry <id> [-m claude\|<provider/model>]` |
+| Read output / debug | `fcc-worker result <id>`, `fcc-worker log <id>` |
+| Providers or models misbehaving | `fcc-worker diag` (add `--auto` to re-route now) |
+| Tidy up old runs | `fcc-worker clean [--days N]` |
+
+Act on what the status line shows: a `⚠ … csend` warning that keeps growing, a worker
+looping on the same step, or a free worker on a task that needs judgment → `takeover`.
+A worker that misunderstood the task → `stop`, fix the brief, `retry` or launch anew.
+The user can ask for any of these in plain words ("állítsd le", "add át Claude-nak",
+"futtasd újra Claude-dal") — map them to the commands above and confirm in one line.
+
+## Free review (Codex-quota fallback)
+
+When a review is due and Codex is out of quota, run it on the free models before
+falling back to a Claude reviewer:
+
+```bash
+fcc-worker review -d <worktree> -b origin/main [-f "<focus>"] [-t 1200]
+```
+
+Read-only (`Read,Glob,Grep` + `git diff/log/show`). The result ends with
+`VERDICT: CLEAN` or `VERDICT: BLOCKED`; treat any CRITICAL/HIGH finding as blocking,
+verify each finding against the code before acting on it, and use a Claude reviewer
+only if FCC is unavailable or its review fails.
+
+## Expectations
+
+- Speed: 1–5 minutes for a small task; free providers throttle (HTTP 503/timeouts) and
+  FCC falls back across models automatically.
+- Quality: below Claude/Codex. Good for search, summaries, boilerplate, docs, small
+  scoped edits with a clear check. Keep architecture, security-critical code and
+  ambiguous design in the main session.
+- Workers cannot spawn agents (Agent/Task/Workflow are disallowed) and do not commit.
