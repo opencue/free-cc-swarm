@@ -108,11 +108,29 @@ rotation for 10 minutes. Otherwise FCC retries on the
 next model and the worker never sees most of those errors. Workers are slower and weaker than
 Claude — give them easy, mechanical or search work with a clear check, and verify the result.
 
+## How a model is chosen
+
+1. `-m MODEL` pins it: the worker waits for a slot on that provider and never switches
+   (it still goes to Claude if it fails, unless `-F off`).
+2. Otherwise the round-robin over the models `fcc-diag --auto` found usable — `ok` first,
+   `limited` (429) ones too when fewer than two are `ok`; `down`, broken and cooling-down
+   (10 min after a stall) models are skipped. The probe cache refreshes itself when it is
+   older than 15 minutes.
+3. If the worker's provider has no free slot, it moves to a model on a provider that has one;
+   if none has, it waits in the queue.
+4. With no usable probe data at all, the worker uses the server's own default `MODEL` from
+   `~/.fcc/.env` (FCC's fallback chain still applies). Without an explicit model Claude Code
+   would send its own model name (e.g. `claude-opus-…`), which FCC does not know.
+5. On a stall, timeout, error or a "done" without tool calls: one more free model
+   (`FCC_FREE_RETRIES`, default 1), then Claude — each with a handoff note.
+
 ## Notes
 
 - `install.sh` patches one validation in the installed FCC so it accepts
   `thinking.display: "updates"` (sent by current Claude Code); without it every worker start
   costs two rejected requests. Re-run `install.sh` after upgrading FCC.
+- Tuning slots: `FCC_MAX_NVIDIA_NIM` (3), `FCC_MAX_OPEN_ROUTER` (4), `FCC_MAX_CEREBRAS` (1), or
+  `FCC_MAX_WORKERS` for all; never above the server's `PROVIDER_MAX_CONCURRENCY`.
 - Tuning: `FCC_STALL` (stall seconds, 150), `FCC_CLAUDE_MODEL` (takeover model, `sonnet`),
   `FCC_CLAUDE_BIN` (path to the real `claude` binary), `PROVIDER_MAX_CONCURRENCY` in `~/.fcc/.env`.
 
