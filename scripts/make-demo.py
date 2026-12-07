@@ -22,7 +22,7 @@ from rich.text import Text
 
 ROOT = Path(__file__).resolve().parent.parent
 HUD = ROOT / "bin" / "claude-fcc-hud"
-OUT = ROOT / "assets" / "demo.svg"
+OUT = ROOT / "assets" / "demo-v2.svg"
 WIDTH = 80
 SCENE_SECONDS = 2
 FRAME_TITLE = "free-swarm"
