@@ -1,8 +1,28 @@
 # free-swarm
 
-Run **Claude Code workers on free models** — NVIDIA NIM, OpenRouter and Cerebras free tiers —
-through [Free Claude Code](https://github.com/Alishahryar1/free-claude-code), with your main
-Claude session as planner and verifier.
+free-swarm is a worker layer for Claude Code on top of Free Claude Code. Claude Code's own subagents all run on Claude models and spend your Claude quota (one session has one API endpoint, so a subagent cannot go to another provider). free-swarm keeps Claude as the planner and verifier and sends grunt work to parallel workers on free models, with Claude as the safety net when a free worker fails.
+
+![free-swarm HUD: workers start, hit a 429, switch model, Claude takes over](assets/demo.svg)
+
+## Quick start
+
+```bash
+git clone https://github.com/opencue/free-swarm && cd free-swarm && ./install.sh
+```
+
+In Claude Code: "free swarm: summarize every module in src/ into docs/"
+
+## Why not just Claude Code subagents?
+
+| | Claude Code subagents | free-swarm |
+|---|---|---|
+| runs on | Claude only | free models + Claude fallback |
+| quota | your Claude plan/API | free tiers, Claude only on takeover |
+| provider per worker | no, one endpoint per session | yes, each worker its own process |
+| stalled worker | no automatic handover | next free model, then Claude with a handoff note |
+| live view | agent panel | status line HUD + tmux with model, steps and provider state |
+
+## What you get
 
 - **One command:** `fcc-worker run -d DIR -a read|write "task"` starts a headless Claude Code
   worker on the best healthy free model.
@@ -19,8 +39,9 @@ Claude session as planner and verifier.
   time, and the last steps of every worker (`✓ reading foo.ts` … `▸ thinking 3s · “…”`), with
   the live thinking text and the provider state while waiting (`· nvidia_nim 429 → retry in 8.9s`).
 - **Stall diagnosis:** when a worker stalls, the server log of that window is analysed
-  (per-provider 429 / 5xx / timeouts, overload), shown in the HUD (`⚕ switched from …: …`) and the
-  failing model is kept out of rotation for 10 minutes.
+  (per-provider 429 / 5xx / timeouts, overload), shown in the HUD (`⚕ switched from …: …`); a model that is itself
+  at fault is kept out of rotation for 10 minutes (not for a provider-wide 429 storm, and never
+  one of the last two usable models).
 - **Free review:** `fcc-worker review -d <worktree> -b <base>` ends with `VERDICT: CLEAN|BLOCKED`.
 - **Skill:** say *"free swarm: …"* in Claude Code (Hungarian *"ingyenes swarmmal …"* works too).
 - **Language:** English by default; follows Claude Code's `language` setting (Hungarian
@@ -86,43 +107,28 @@ routes to the healthy ones:
 
 ![fcc-worker diag](assets/diag-v2.svg)
 
-## How it works
+## Built on Free Claude Code
 
-```
-Claude Code (you) ──plans──▶ fcc-worker ──▶ claude -p --bare (headless)
-                                              │ ANTHROPIC_BASE_URL=127.0.0.1:8082
-                                              ▼
-                                   fcc-server (Free Claude Code proxy)
-                                   ├─ nvidia_nim / open_router / cerebras  (fallback chain)
-                                   └─ 429/503 → next model
-   watchdog: timeout · 150 s stall · denied/no-tool result ──▶ re-run on Claude (handoff note)
-   ~/.fcc/workers/<id>/{meta,out.json,attempts.log} ──▶ claude-fcc-hud (status line, tmux)
-```
+[Free Claude Code](https://github.com/Alishahryar1/free-claude-code) (by Alishahryar1) is the proxy that does the real work: it translates the Anthropic API to free providers, with per-provider concurrency limits and a fallback chain. free-swarm is a swarm FOR Free Claude Code users; if you already run FCC, one ./install.sh adds the swarm.
 
-Free tiers are rate-limited. A Claude Code request carries a ~20k-token prompt, so e.g. a
-Cerebras free key (5 req/min, 30k tokens/min, 1M tokens/day) serves about one worker request
-per minute — use it as a fallback, not the main model. When a worker stalls, fcc-worker reads
-the server log for that window (per-provider 429/5xx/timeouts, queue pressure), stores the
-verdict in the worker dir, shows it in the HUD (`⚕ diag: …`) and keeps that model out of the
-rotation for 10 minutes. Otherwise FCC retries on the
-next model and the worker never sees most of those errors. Workers are slower and weaker than
-Claude — give them easy, mechanical or search work with a clear check, and verify the result.
+| Free Claude Code gives you | free-swarm adds |
+|---|---|
+| Anthropic API → NVIDIA NIM / OpenRouter / Cerebras / … | parallel headless workers (`fcc-worker run`) |
+| model and API-key fallback inside one request | per-worker routing to healthy models, per-provider slots and a queue |
+| per-provider concurrency limit | stall detection, diagnosis and cooldown |
+| Admin UI for keys and models | fallback to another free model, then Claude, with a handoff note |
+| | live HUD (status line, tmux), messages to running workers, free code review |
+| | Claude Code skill and a one-command installer |
 
-## How a model is chosen
+## Limits — read before you rely on it
 
-1. `-m MODEL` pins it: the worker waits for a slot on that provider and never switches
-   (it still goes to Claude if it fails, unless `-F off`).
-2. Otherwise the round-robin over the models `fcc-diag --auto` found usable — `ok` first,
-   `limited` (429) ones too when fewer than two are `ok`; `down`, broken and cooling-down
-   (10 min after a stall) models are skipped. The probe cache refreshes itself when it is
-   older than 15 minutes.
-3. If the worker's provider has no free slot, it moves to a model on a provider that has one;
-   if none has, it waits in the queue.
-4. With no usable probe data at all, the worker uses the server's own default `MODEL` from
-   `~/.fcc/.env` (FCC's fallback chain still applies). Without an explicit model Claude Code
-   would send its own model name (e.g. `claude-opus-…`), which FCC does not know.
-5. On a stall, timeout, error or a "done" without tool calls: one more free model
-   (`FCC_FREE_RETRIES`, default 1), then Claude — each with a handoff note.
+- Free models are slower and weaker than Claude. They suit search, summaries, boilerplate and
+  mechanical edits with a clear check — not hard design or security work.
+- Free tiers are rate-limited and models come and go. A model can be down or answer 429 for hours.
+- A worker's "done" is a claim. Verify the diff and run the checks yourself.
+- Each provider's free tier is meant for development and evaluation, not production traffic.
+  Read the terms of NVIDIA, OpenRouter and Cerebras.
+- No warranty.
 
 ## Notes
 
