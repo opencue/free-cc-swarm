@@ -189,6 +189,15 @@ lowers that provider's slots instead. The last two usable models are never coole
 - Worker files: `~/.fcc/workers/<id>/{meta,out.json,attempts.log,diag.txt}`.
 </details>
 
+## Star history
+
+<a href="https://star-history.com/#opencue/free-cc-swarm&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=opencue/free-cc-swarm&type=Date&theme=dark" />
+    <img alt="Star history" src="https://api.star-history.com/svg?repos=opencue/free-cc-swarm&type=Date" width="600" />
+  </picture>
+</a>
+
 <div align="center">
 
 MIT · Not affiliated with Anthropic, NVIDIA, OpenRouter or Cerebras.
