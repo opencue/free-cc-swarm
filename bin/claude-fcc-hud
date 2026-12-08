@@ -136,8 +136,8 @@ def tr_step(step):
     if LANG == "hu":
         return step
     mark = ""
-    if step.startswith("✗ "):
-        mark, step = "✗ ", step[2:]
+    if step.startswith(("✗ ", "⊘ ")):
+        mark, step = step[:2], step[2:]
     for hu, en in STEP_PREFIX:
         if step.startswith(hu):
             step = en + step[len(hu):]
@@ -363,10 +363,14 @@ def activity(log, model=None):
                     body = b.get("content")
                     body = " ".join(x.get("text", "") for x in body if isinstance(x, dict)) if isinstance(body, list) else str(body or "")
                     m = re.search(r"[Ee]xit code (\d+)", body)
-                    why = f" (exit {m.group(1)})" if m else (" (tiltva)" if re.search(r"requested permissions? to use|haven't granted|not in the allowed tools", body, re.I) else " (hiba)")
+                    denied = re.search(r"requested permissions? to use|haven't granted|not in the allowed tools|requires approval"
+                                       r"|No such tool available|is not among the tools", body, re.I)
+                    why = f" (exit {m.group(1)})" if m else (" (tiltva)" if denied else " (hiba)")
+                    # A denied call is the allow list working, not a failure: shown as a quiet ⊘.
+                    mark = "⊘ " if denied and not m else "✗ "
                     for i in range(len(steps) - 1, -1, -1):
                         if steps[i].startswith("végrehajtja: "):
-                            steps[i] = "✗ " + steps[i] + why
+                            steps[i] = mark + steps[i] + why
                             break
             push("vár a modellre")
         elif etype == "result":
@@ -565,5 +569,7 @@ for i, (name, model, phase, act, tools, quiet, elapsed, diag, think, text, model
         else:
             if step.startswith("✗ "):
                 print(f"{lead}{paint('✗', '31')} {paint(fit(step[2:], max(10, room - 2)), '31')}")
+            elif step.startswith("⊘ "):
+                print(f"{lead}{paint('⊘', '2')} {paint(fit(step[2:], max(10, room - 2)), '2')}")
             else:
                 print(f"{lead}{paint('✓', '32')} {fit(step, max(10, room - 2))}")
