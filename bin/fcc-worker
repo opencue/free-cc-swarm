@@ -60,7 +60,9 @@ cmd_run() {
   # (only on launch; flock stops parallel launches from probing at once).
   local cache_file="${FCC_DIAG_CACHE:-$HOME/.fcc/diag.json}"
   if [ "$model_override" != claude ] && { [ ! -f "$cache_file" ] || [ $(( $(date +%s) - $(stat -c %Y "$cache_file") )) -gt 900 ]; }; then
-    NO_COLOR=1 flock -w 90 "$HOME/.fcc/diag.lock" "$HOME/.local/bin/fcc-diag" --auto >/dev/null 2>&1 || true
+    # Non-blocking: a foreground probe took 75-90 s and the caller got killed mid-probe
+    # (lost worker, 2026-12-08). Route on the stale cache now; the refresh lands for the next launch.
+    setsid -f flock -n "$HOME/.fcc/diag.lock" env NO_COLOR=1 "$HOME/.local/bin/fcc-diag" --auto </dev/null >/dev/null 2>&1 || true
   fi
 
   # Determine model: -m override > healthy cache round-robin > empty
@@ -85,7 +87,13 @@ cmd_run() {
   [ -n "$model_override" ] && [ "$model_override" != claude ] && echo "pinned=1" >> "$w/meta"
   printf 'takeover=%s\nkind=%s\nadddir=%s\n' "$takeover" "$kind" "$adddir" >> "$w/meta"
 
-  setsid -f "$0" _exec "$w" </dev/null >/dev/null 2>&1
+  # Own systemd scope (own cgroup): setsid alone leaves the worker in the caller's cgroup,
+  # so a killed/timed-out caller took it down with it (lost worker, 2026-12-08).
+  if command -v systemd-run >/dev/null && systemd-run --user --scope --quiet --collect true >/dev/null 2>&1; then
+    setsid -f systemd-run --user --scope --quiet --collect --unit="fcc-worker-$id" "$0" _exec "$w" </dev/null >/dev/null 2>&1
+  else
+    setsid -f "$0" _exec "$w" </dev/null >/dev/null 2>&1
+  fi
   printf '%s\n' "$id"
 }
 
@@ -258,7 +266,7 @@ $(cat "$w/handoff.txt")"
     elif [ "$rc" -eq 3 ]; then ATTEMPT_REASON=notools; fi
     # A free write task that reports "done" without changing anything made it up.
     if [ -z "$ATTEMPT_REASON" ] && [ "$lane" = fcc ] && [ "${FCC_REQUIRE_WRITES:-1}" != 0 ] &&
-       [ "${allow#*Write}" != "$allow" ] && [ "$(meta_get "$w" kind)" != review ] && ! wrote_files "$w"; then
+       [[ ",$allow," == *,Write,* || ",$allow," == *,Edit,* || ",$allow," == *,MultiEdit,* ]] && [ "$(meta_get "$w" kind)" != review ] && ! wrote_files "$w"; then
       ATTEMPT_REASON=nowrites
     fi
   fi
