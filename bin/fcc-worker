@@ -630,6 +630,11 @@ ${extra:+Files outside the repo that the change depends on are readable under: $
 }Check: bugs and broken behaviour, wrong commands/flags, secrets or credentials, over-broad permissions,
 destructive operations, invalid config/JSON/YAML, unintended churn.
 
+Shell: only read-only commands run here — git (diff, log, show, status, blame, ls-files, merge-base,
+rev-parse), grep, ls, cat, head, tail, wc, cut, stat, diff, jq, and parse-only checks (bash -n, sh -n,
+shellcheck, python3 -m py_compile, node --check). Anything else (python3 -c, node -e, tests, pipes into
+other tools) is denied: do not try it. Reason from the code instead, and use the Read and Grep tools.
+
 Rules for findings:
 - A finding needs evidence you actually saw: quote the line, or name the file:line and the command output.
 - \"I could not verify X\" is NOT a finding. Put such items under a final heading 'Not verified' with the
