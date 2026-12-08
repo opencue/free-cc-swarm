@@ -24,9 +24,11 @@
 # -t  hard timeout in seconds (default 900).
 # Read-only shell commands a "read" worker may run (grep/find loops, git history, counts).
 READ_BASH="Bash(grep:*),Bash(rg:*),Bash(find:*),Bash(ls:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(sort:*),Bash(uniq:*),Bash(cut:*),Bash(awk:*),Bash(sed -n:*),Bash(tree:*),Bash(stat:*),Bash(file:*),Bash(diff:*),Bash(jq:*),Bash(for:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(git status:*),Bash(git grep:*),Bash(git blame:*),Bash(git ls-files:*)"
-# A review reads, queries git and syntax-checks; nothing here can write or run the code under review
-# (no find/awk: find -delete and awk system() can). bash -n / py_compile / node --check only parse.
-REVIEW_BASH="Bash(grep:*),Bash(rg:*),Bash(ls:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(sort:*),Bash(uniq:*),Bash(cut:*),Bash(sed -n:*),Bash(tree:*),Bash(stat:*),Bash(file:*),Bash(diff:*),Bash(jq:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(git status:*),Bash(git grep:*),Bash(git blame:*),Bash(git ls-files:*),Bash(git merge-base:*),Bash(git rev-parse:*),Bash(git branch:*),Bash(bash -n:*),Bash(sh -n:*),Bash(shellcheck:*),Bash(python3 -m py_compile:*),Bash(node --check:*)"
+# A review reads, queries git and syntax-checks. Left out because they can write or run commands:
+# find (-delete), awk (system), sed (w/e), sort (-o), uniq/tree -o/file -C (write), rg (--pre),
+# git grep (-O), git branch (-D).
+# bash -n / py_compile / node --check only parse.
+REVIEW_BASH="Bash(grep:*),Bash(ls:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(cut:*),Bash(stat:*),Bash(diff:*),Bash(jq:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(git status:*),Bash(git blame:*),Bash(git ls-files:*),Bash(git merge-base:*),Bash(git rev-parse:*),Bash(bash -n:*),Bash(sh -n:*),Bash(shellcheck:*),Bash(python3 -m py_compile:*),Bash(node --check:*)"
 # Workers never get --dangerously-skip-permissions: anything not in -a is denied.
 set -euo pipefail
 
@@ -93,7 +95,7 @@ cmd_run() {
   # Own systemd scope (own cgroup): setsid alone leaves the worker in the caller's cgroup,
   # so a killed/timed-out caller took it down with it (lost worker, 2026-12-08).
   if command -v systemd-run >/dev/null && systemd-run --user --scope --quiet --collect true >/dev/null 2>&1; then
-    setsid -f systemd-run --user --scope --quiet --collect --unit="fcc-worker-$id" "$0" _exec "$w" </dev/null >/dev/null 2>&1
+    setsid -f systemd-run --user --scope --quiet --collect --unit="fcc-worker-${id//[^A-Za-z0-9_.-]/_}" "$0" _exec "$w" </dev/null >/dev/null 2>&1
   else
     setsid -f "$0" _exec "$w" </dev/null >/dev/null 2>&1
   fi
@@ -269,7 +271,7 @@ $(cat "$w/handoff.txt")"
     elif [ "$rc" -eq 3 ]; then ATTEMPT_REASON=notools; fi
     # A free write task that reports "done" without changing anything made it up.
     if [ -z "$ATTEMPT_REASON" ] && [ "$lane" = fcc ] && [ "${FCC_REQUIRE_WRITES:-1}" != 0 ] &&
-       [[ ",$allow," == *,Write,* || ",$allow," == *,Edit,* || ",$allow," == *,MultiEdit,* ]] && [ "$(meta_get "$w" kind)" != review ] && ! wrote_files "$w"; then
+       [[ ",$allow," == *,Write[,\(]* || ",$allow," == *,Edit[,\(]* || ",$allow," == *,MultiEdit[,\(]* ]] && [ "$(meta_get "$w" kind)" != review ] && ! wrote_files "$w"; then
       ATTEMPT_REASON=nowrites
     fi
   fi
