@@ -27,8 +27,9 @@ READ_BASH="Bash(grep:*),Bash(rg:*),Bash(find:*),Bash(ls:*),Bash(cat:*),Bash(head
 # A review reads, queries git and syntax-checks. Left out because they can write or run commands:
 # find (-delete), awk (system), sed (w/e), sort (-o), uniq/tree -o/file -C (write), rg (--pre),
 # git grep (-O), git branch (-D).
-# bash -n / py_compile / node --check only parse.
-REVIEW_BASH="Bash(grep:*),Bash(ls:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(cut:*),Bash(stat:*),Bash(diff:*),Bash(jq:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(git status:*),Bash(git blame:*),Bash(git ls-files:*),Bash(git merge-base:*),Bash(git rev-parse:*),Bash(bash -n:*),Bash(sh -n:*),Bash(shellcheck:*),Bash(python3 -m py_compile:*),Bash(node --check:*)"
+# bash -n / py_compile / node --check only parse. Known gap, kept from before: git diff/log/show
+# accept --output=<file>; Claude Code's prefix rules cannot forbid one flag.
+REVIEW_BASH="Bash(grep:*),Bash(ls:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(cut:*),Bash(stat:*),Bash(diff:*),Bash(jq:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(git status:*),Bash(git blame:*),Bash(git ls-files:*),Bash(git merge-base:*),Bash(git rev-parse:*),Bash(bash -n:*),Bash(sh -n:*),Bash(shellcheck:*),Bash(python3 -B -m py_compile:*),Bash(node --check:*)"
 # Workers never get --dangerously-skip-permissions: anything not in -a is denied.
 set -euo pipefail
 
@@ -630,9 +631,9 @@ ${extra:+Files outside the repo that the change depends on are readable under: $
 }Check: bugs and broken behaviour, wrong commands/flags, secrets or credentials, over-broad permissions,
 destructive operations, invalid config/JSON/YAML, unintended churn.
 
-Shell: only read-only commands run here — git (diff, log, show, status, blame, ls-files, merge-base,
+Shell: only these commands run here — git (diff, log, show, status, blame, ls-files, merge-base,
 rev-parse), grep, ls, cat, head, tail, wc, cut, stat, diff, jq, and parse-only checks (bash -n, sh -n,
-shellcheck, python3 -m py_compile, node --check). Anything else (python3 -c, node -e, tests, pipes into
+shellcheck, python3 -B -m py_compile, node --check). Anything else (python3 -c, node -e, tests, pipes into
 other tools) is denied: do not try it. Reason from the code instead, and use the Read and Grep tools.
 
 Rules for findings:
