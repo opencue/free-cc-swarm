@@ -678,7 +678,7 @@ state_of() {
 model_short() {
   local w=$1 m
   m=$(meta_get "$w" model)
-  [ "$(meta_get "$w" engine)" = codex ] && m="codex·${m##*/}"
+  [ "$(meta_get "$w" engine)" = codex ] && [ "$(meta_get "$w" phase)" != claude ] && m="codex·${m##*/}"
   [ -n "$m" ] && printf ' [%s]' "${m##*/}"
 }
 
