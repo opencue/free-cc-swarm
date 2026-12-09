@@ -373,7 +373,38 @@ def activity(log, model=None):
                             steps[i] = mark + steps[i] + why
                             break
             push("vár a modellre")
-        elif etype == "result":
+        elif etype in ("item.started", "item.completed"):  # fcc-worker -e codex (codex exec --json)
+            it = ev.get("item") or {}
+            kind, done = it.get("type"), etype == "item.completed"
+            if kind == "command_execution":
+                cmd = re.sub(r"^\S*bash -lc '?(.*?)'?$", r"\1", str(it.get("command", "")), flags=re.S)
+                if not done:
+                    push("végrehajtja: " + clean(cmd, 50))
+                else:
+                    tools += 1
+                    code = it.get("exit_code")
+                    if isinstance(code, int) and code != 0:
+                        for i in range(len(steps) - 1, -1, -1):
+                            if steps[i].startswith("végrehajtja: "):
+                                steps[i] = f"✗ {steps[i]} (exit {code})"
+                                break
+                    push("vár a modellre")
+            elif kind == "file_change" and done:
+                tools += 1
+                files = [Path(str(c.get("path", ""))).name for c in it.get("changes") or []]
+                push("végrehajtja: Edit " + clean(", ".join(f for f in files if f) or "?", 50))
+                push("vár a modellre")
+            elif kind == "mcp_tool_call":
+                if done:
+                    tools += 1
+                push(f"végrehajtja: {it.get('tool') or 'MCP'}")
+            elif kind == "reasoning":
+                push("gondolkodik")
+            elif kind == "agent_message" and done:
+                push("válaszol")
+        elif etype in ("turn.started",):
+            push("vár a modellre")
+        elif etype in ("result", "turn.completed"):
             push("befejezi")
     think, text = "", ""
     if steps:
@@ -471,6 +502,8 @@ if ROOT.is_dir():
             why = info.get("takeover_reason", "")
             model = (L(f"Claude átvette ({REASONS.get(why, why)})", f"Claude took over ({tr(REASONS.get(why, why))})") if why
                      else f"Claude · {os.environ.get('FCC_CLAUDE_MODEL', 'sonnet')}")
+        elif info.get("engine") == "codex":
+            model = f"Codex · {model}" if model else "Codex"
         think = text = ""
         if (worker / "queued").exists():
             try: since = time.time() - float((worker / "queued").read_text().strip())

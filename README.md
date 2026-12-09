@@ -66,6 +66,8 @@ flowchart LR
 | | |
 |---|---|
 | ⚡ **Parallel free workers** | `fcc-worker run -a read\|write "task"`, full shell, no `--dangerously-skip-permissions` |
+| 🤖 **Codex engine** | `fcc-worker run -e codex ...` runs the free attempt as Codex CLI (`fcc-codex exec`) in a lean `~/.fcc/codex-home`; same routing, retry and Claude takeover; shows as `Codex · <model>`, no `msg` |
+| 🐝 **Mixed swarm** | `fcc-worker swarm -f tasks.txt -w`: free Claude Code, free Codex and real Claude workers from one file, validated before anything starts |
 | 🧭 **Smart routing** | health probes, per-provider slots, queue, model cooldown |
 | 🛟 **Never stuck** | stall diagnosis → next free model → Claude takeover |
 | 👀 **Live HUD** | Claude Code status line and `tmux` (`prefix + F`): model, last steps, provider 429s |
@@ -140,6 +142,8 @@ Remove with `./uninstall.sh` (`--purge` also deletes `~/.fcc`).
 fcc-worker run -n docs -d ~/scratch/docs -a write -t 900 "Write a README for ./tool.py"
 fcc-worker run -n find -d ~/repo -a read "Where is the retry logic for uploads? file:line"
 fcc-worker run -n hard -d ~/wt/feature -a write -m claude "…"   # real Claude in the same swarm
+fcc-worker run -e codex -n x -d ~/wt/x -a write "…"            # free attempt as Codex CLI
+fcc-worker swarm -f tasks.txt [-t SEC] [-w]   # mixed swarm; -w waits, exit 0 only if all done
 fcc-worker top                     # live view, all sessions (tmux: prefix + F)
 fcc-worker status | result ID | log ID
 fcc-worker msg ID|all "text"       # steer a running worker
@@ -148,6 +152,18 @@ fcc-worker takeover ID|all         # hand to Claude now
 fcc-worker retry ID [-m claude]
 fcc-worker review -d WORKTREE -b origin/main [-f focus]
 fcc-worker diag [--auto]           # server, load, errors, per-model health
+```
+
+A swarm file has one task per line, `KIND | NAME | DIR | ACCESS | TASK`. KIND is `free` (free
+Claude Code), `codex` (free Codex) or `claude` (real Claude, no FCC slot). TASK is text or
+`@brief.md`. `#` lines are comments. Every line is checked before any worker starts, so a typo
+launches nothing. `-m` pinned to a model FCC does not list is rejected at launch.
+
+```
+# kind | name | dir | access | task
+free   | docs     | ~/wt/a | write | Write the install section of README.md
+codex  | refactor | ~/wt/b | write | @brief-b.md
+claude | auth-fix | ~/wt/c | write | @brief-c.md
 ```
 
 `-a read` gives the worker Read, Glob, Grep, web access and the full shell (tests, builds, any

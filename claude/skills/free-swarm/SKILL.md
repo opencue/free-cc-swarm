@@ -50,10 +50,37 @@ rate drops below ~95%.
    (`PROVIDER_MAX_CONCURRENCY=4`; more only queues).
 2. **Isolate edits.** Workers that edit files run in a git worktree or scratch dir,
    never in a repo's primary checkout. Read-only workers may point at the checkout.
-3. **Launch all workers in one message**, each self-contained:
-   ```bash
-   fcc-worker run -n <short-name> -d <dir> -a read|write|"<tools>" -t <seconds> [-m <model>|claude] "<task>"
+3. **Launch all workers with ONE `fcc-worker swarm` call** (preferred over several `run`
+   calls), each task self-contained. Write a task file, one task per line
+   `KIND | NAME | DIR | ACCESS | TASK` (`#` lines are comments; TASK is text or
+   `@brief.md` for a multi-line brief):
    ```
+   # kind | name | dir | access | task
+   free   | docs     | ~/wt/a | write | Write the install section of README.md
+   codex  | refactor | ~/wt/b | write | @brief-b.md
+   claude | auth-fix | ~/wt/c | write | @brief-c.md
+   ```
+   ```bash
+   fcc-worker swarm -f tasks.txt [-t <seconds>] [-w]
+   ```
+   Every line is validated before anything starts (a typo launches nothing); it prints
+   `KIND NAME ID` per worker. `-w`/`--wait` blocks until all finish, prints each result
+   (last 15 lines) and exits 0 only if all are done, else 1. All kinds show in the same HUD.
+   **Pick KIND per task:**
+   - `free` (free Claude Code) / `codex` (free Codex CLI) — easy, search, mechanical or
+     well-scoped work with a clear check.
+   - `claude` (real Claude, takes no FCC slot) — hard logic, security, cross-file
+     reasoning, or a task a free worker already failed.
+
+   A single worker: `run`:
+   ```bash
+   fcc-worker run -n <short-name> -d <dir> -a read|write|"<tools>" -t <seconds> [-m <model>|claude] [-e codex] "<task>"
+   ```
+   - `-e codex` runs the free attempt as Codex CLI (`fcc-codex exec`, lean
+     `~/.fcc/codex-home`: no AGENTS.md, skills, MCP, plugins or hooks) instead of Claude
+     Code; same routing, retry and Claude takeover; HUD shows `Codex · <model>`. Codex
+     workers take **no `msg`**; stall limit `FCC_CODEX_STALL` (default 300 s).
+   - `-m <model>` pinned to a model FCC does not list is rejected at launch.
    - `-a read` (default: `Read,Glob,Grep`) for lookups; `-a write` (`Read,Glob,Grep,Edit,Write,Bash`)
      for edits — only in a worktree/scratch dir. An explicit comma list also works.
    - `-m claude` runs that worker on real Claude (mixed swarm); `-m <provider/model>` pins a
@@ -65,7 +92,8 @@ rate drops below ~95%.
    - `-t`: 600 for small tasks, 900–1200 for larger ones.
    - The task text names: goal, exact files it owns, files it must not touch, the
      check that proves it done, and "do not commit, do not push".
-4. **Wait without polling in a tight loop** — one background wait:
+4. **Wait** — with `swarm -w` this is already done. Otherwise, without polling in a tight
+   loop, one background wait:
    ```bash
    until ! fcc-worker status | grep -q running; do sleep 10; done; fcc-worker status
    ```
@@ -87,8 +115,10 @@ running worker.
 |---|---|
 | See every worker live (all sessions) | `fcc-worker top` — tmux: `prefix + F` popup |
 | One-shot overview | `fcc-worker status` |
+| Launch a mixed swarm from a task file | `fcc-worker swarm -f FILE [-t SECONDS]` |
+| Launch and wait for all (results printed, exit 0 only if all done) | `fcc-worker swarm -f FILE -w` (`--wait`) |
 | Worker goes the wrong way / no longer needed | `fcc-worker stop <id\|all>` (no Claude takeover) |
-| Worker needs an extra instruction or a correction | `fcc-worker msg <id\|all> "text"` — delivered after its current tool call; a takeover gets it in the handoff |
+| Worker needs an extra instruction or a correction | `fcc-worker msg <id\|all> "text"` — delivered after its current tool call; a takeover gets it in the handoff; not for `-e codex`/`codex` workers |
 | Free model is too slow or weak for this task | `fcc-worker takeover <id\|all>` — re-runs it on Claude now |
 | Re-run a finished/stopped task | `fcc-worker retry <id> [-m claude\|<provider/model>]` |
 | Read output / debug | `fcc-worker result <id>`, `fcc-worker log <id>` |
