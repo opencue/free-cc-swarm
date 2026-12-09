@@ -256,9 +256,23 @@ def main():
     healthy = [m for m in best if results[m][0] in ("ok", "slow")]
     print(f"  best now    {c(healthy[0], '1;32') if healthy else c('none healthy', '31')}")
 
+    # "All down" from local errors only (timeout, DNS, reset — no HTTP status from any provider)
+    # while FCC itself served requests minutes ago is a probe failure, not dead models: mark it
+    # suspect so fcc-worker does not send every free task to Claude on it.
+    suspect = False
+    if not healthy and all(results[m][0] == "down" and not results[m][2].startswith("HTTP") for m in models):
+        recent = log_stats(15)["ok"]
+        if recent:
+            suspect = True
+            why = ", ".join(sorted({results[m][2] for m in models}))
+            print(c(f"  suspect     every probe failed locally ({why}) but FCC served {recent} ok requests "
+                    "in the last 15 min — not trusted as 'all down'", "33"))
+
     # write cache
-    states = {m: {"state": results[m][0], "seconds": round(results[m][1], 2)} for m in models}
-    cache_data = {"ts": int(time.time()), "ranked": best, "healthy": healthy, "states": states}
+    states = {m: {"state": results[m][0], "seconds": round(results[m][1], 2), "detail": results[m][2]}
+              for m in models}
+    cache_data = {"ts": int(time.time()), "ranked": best, "healthy": healthy, "states": states,
+                  "suspect": suspect}
     tmp = CACHE.with_suffix(".tmp")
     tmp.write_text(json.dumps(cache_data))
     tmp.replace(CACHE)

@@ -511,11 +511,12 @@ wrote_files() {
          -o -name .pytest_cache \) -prune -o -type f -newer "$1/start.mark" -print -quit 2>/dev/null)" ]
 }
 
-# True when a fresh diag cache (<30 min) says no free model is healthy.
+# True when a fresh diag cache (<15 min, the refresh interval) says no free model is healthy
+# and fcc-diag did not flag that verdict as suspect (all probes failed locally while FCC served).
 free_all_down() {
   python3 -c 'import json,sys,time
 d=json.load(open(sys.argv[1]))
-sys.exit(0 if time.time()-d.get("ts",0)<1800 and not d.get("healthy") else 1)' \
+sys.exit(0 if time.time()-d.get("ts",0)<900 and not d.get("healthy") and not d.get("suspect") else 1)' \
     "${FCC_DIAG_CACHE:-$HOME/.fcc/diag.json}" 2>/dev/null
 }
 
