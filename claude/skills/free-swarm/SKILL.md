@@ -141,7 +141,7 @@ fcc-worker review -d <worktree> -b origin/main [-t 1200]               # BugHunt
 fcc-worker review -d <worktree> -b origin/main -r classic [-f "<focus>"]
 ```
 
-The default role is the GitGuardex BugHunter: `fcc-bughunter` builds the prompt from gitguardex's
+The default role (`-r auto`) is the GitGuardex BugHunter when gitguardex (`gx`) is installed, else the classic review. BugHunter: `fcc-bughunter` builds the prompt from gitguardex's
 `src/review/bug-hunter.js` (installed gx first, `GUARDEX_BUG_HUNTER_JS` overrides), the worker reviews
 only the diff, and the same validator decides the verdict: any finding anchored to a changed line, an
 unparseable answer or a truncated diff is BLOCKED, as with `gx --gate-review`. A non-clean free review
