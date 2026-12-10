@@ -13,7 +13,7 @@
 #                                # (all lines are checked before any worker starts; prints KIND NAME ID)
 #   fcc-worker review -d DIR [-b BASE] [-f FOCUS] [-t SECONDS] [-x EXTRA_DIR] [-r bughunter|classic]
 #                                # read-only review of DIR's branch vs BASE (origin/main)
-#                                # -r auto (default): bughunter when gitguardex is installed, else classic
+#                                # -r auto (default): bughunter when gitguardex is installed and no -f/-x, else classic
 #                                # -r bughunter: GitGuardex BugHunter role — prompt and
 #                                #   finding validator from gitguardex's bug-hunter.js (fcc-bughunter);
 #                                #   CLEAN only when no anchored finding, like the gx --gate-review gate
@@ -736,7 +736,8 @@ cmd_review() {
   [ -n "$dir" ] && [ -d "$dir" ] || die "-d DIR (git checkout/worktree) required"
   git -C "$dir" rev-parse --verify -q "$base" >/dev/null || die "base ref $base not found in $dir"
   if [ "$role" = auto ]; then   # BugHunter when gitguardex is installed, else the classic review
-    if command -v fcc-bughunter >/dev/null && fcc-bughunter which >/dev/null 2>&1; then role=bughunter
+    if [ -n "$focus$extra" ]; then role=classic   # -f/-x are classic-review options: honour them
+    elif command -v fcc-bughunter >/dev/null && fcc-bughunter which >/dev/null 2>&1; then role=bughunter
     else role=classic; echo "fcc-worker: gitguardex not found (npm i -g @imdeadpool/guardex) — classic review" >&2; fi
   fi
   case "$role" in
