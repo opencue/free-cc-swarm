@@ -747,7 +747,7 @@ cmd_review() {
       local r=bughunter; [ "$cut" = truncated ] && r=bughunter-truncated
       # Read tools only satisfy --allowedTools; the gitguardex prompt forbids using any.
       local id; id=$(cmd_run -n bughunter -k review -d "$dir" -t "$timeout" -a "Read,Glob,Grep" \
-        -P "$tmp/prompt.txt" -D "$tmp/diff.patch" -R "$r")
+        -P "$tmp/prompt.txt" -D "$tmp/diff.patch" -R "$r") || { rm -rf "$tmp"; exit 2; }
       rm -rf "$tmp"; printf '%s\n' "$id"; return ;;
     classic) ;;
     *) die "-r must be bughunter or classic" ;;
