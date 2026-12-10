@@ -580,7 +580,11 @@ for i, (name, model, phase, act, tools, quiet, elapsed, diag, think, text, model
         nsteps = max(1, int(os.environ.get("FCC_HUD_STEPS", "4")))
     except ValueError:
         nsteps = 4
-    shown = [tr_step(x) for x in act[-nsteps:]]
+    raw = act[-nsteps:]
+    shown = [tr_step(x) for x in raw]
+    # A failed call the worker moved past (a later call ran) is shown as recovered, not as a failure.
+    recovered = {j for j, x in enumerate(raw) if x.startswith("✗ ")
+                 and any(y.startswith("végrehajtja: ") for y in raw[j + 1:])}
     print(head)
     if sent:
         print(paint(stem + "✉ " + L("üzenet: ", "msg: ") + fit(sent, 40), '2'))
@@ -600,7 +604,9 @@ for i, (name, model, phase, act, tools, quiet, elapsed, diag, think, text, model
             text = fit(text, max(10, room - 2 - len(warn_plain)))
             print(f"{lead}{paint('▸ ', '1;35')}{paint(text, '1;35')}{warn}")
         else:
-            if step.startswith("✗ "):
+            if step.startswith("✗ ") and j in recovered:
+                print(f"{lead}{paint('↻', '33')} {paint(fit(step[2:], max(10, room - 2)), '33')}")
+            elif step.startswith("✗ "):
                 print(f"{lead}{paint('✗', '31')} {paint(fit(step[2:], max(10, room - 2)), '31')}")
             elif step.startswith("⊘ "):
                 print(f"{lead}{paint('⊘', '2')} {paint(fit(step[2:], max(10, room - 2)), '2')}")
