@@ -11,8 +11,12 @@
 #                                # mixed swarm, one task per line: KIND | NAME | DIR | ACCESS | TASK
 #                                # KIND free|codex|claude, ACCESS read|write|tool list, TASK text or @file
 #                                # (all lines are checked before any worker starts; prints KIND NAME ID)
-#   fcc-worker review -d DIR [-b BASE] [-f FOCUS] [-t SECONDS] [-x EXTRA_DIR]
+#   fcc-worker review -d DIR [-b BASE] [-f FOCUS] [-t SECONDS] [-x EXTRA_DIR] [-r bughunter|classic]
 #                                # read-only review of DIR's branch vs BASE (origin/main)
+#                                # -r bughunter (default): GitGuardex BugHunter role — prompt and
+#                                #   finding validator from gitguardex's bug-hunter.js (fcc-bughunter);
+#                                #   CLEAN only when no anchored finding, like the gx --gate-review gate
+#                                # -r classic: the older tool-using review prompt
 #   fcc-worker diag [--auto]     # health/load/model probes; --auto routes best healthy model first
 #   fcc-worker status            # all workers: running / done / failed
 #   fcc-worker result ID         # final result text of one worker
@@ -46,11 +50,12 @@ die() { printf 'fcc-worker: %s\n' "$*" >&2; exit 2; }
 
 cmd_run() {
   local OPTIND=1 dir="" allow="Read,Glob,Grep" timeout=900 name="w" model_override=""
-  local takeover=on kind=task adddir="" engine=claude
-  while getopts "d:a:t:n:m:F:k:x:e:" opt; do
+  local takeover=on kind=task adddir="" engine=claude prompt_file="" diff_file="" role=""
+  while getopts "d:a:t:n:m:F:k:x:e:P:D:R:" opt; do
     case $opt in
       d) dir=$OPTARG ;; a) allow=$OPTARG ;; t) timeout=$OPTARG ;; n) name=$OPTARG ;; m) model_override=$OPTARG ;;
       F) takeover=$OPTARG ;; k) kind=$OPTARG ;; x) adddir=$OPTARG ;; e) engine=$OPTARG ;;
+      P) prompt_file=$OPTARG ;; D) diff_file=$OPTARG ;; R) role=$OPTARG ;;   # internal (review roles)
       *) die "bad option" ;;
     esac
   done
@@ -60,6 +65,7 @@ cmd_run() {
     write|full) allow="Read,Glob,Grep,Edit,MultiEdit,Write,NotebookEdit,Bash,WebFetch,WebSearch,TodoWrite" ;;
   esac
   local prompt="${1:-}"
+  [ -n "$prompt_file" ] && prompt=$(cat "$prompt_file")   # large prompts (a whole diff) stay off argv
   case "$engine" in claude|codex) ;; *) die "-e must be claude or codex" ;; esac
   [ "$engine" = codex ] && { command -v fcc-codex >/dev/null || die "fcc-codex not found (free-claude-code)"; }
   [ -n "$dir" ] && [ -d "$dir" ] || die "-d DIR must be an existing directory"
@@ -83,6 +89,7 @@ PY
   local id; id="$(date +%m%d-%H%M%S)-${name}-$$"
   local w="$ROOT/$id"; mkdir -p "$w"
   printf '%s\n' "$prompt" > "$w/prompt.txt"
+  [ -n "$diff_file" ] && cp "$diff_file" "$w/diff.patch"
 
   # Refresh model health first if the cache is missing or older than 15 min
   # (only on launch; flock stops parallel launches from probing at once).
@@ -114,6 +121,7 @@ PY
     "$(date +%s)" "${CLAUDE_CODE_SESSION_ID:-}" "$name" "$model" > "$w/meta"
   [ -n "$model_override" ] && [ "$model_override" != claude ] && echo "pinned=1" >> "$w/meta"
   printf 'takeover=%s\nkind=%s\nadddir=%s\nengine=%s\n' "$takeover" "$kind" "$adddir" "$engine" >> "$w/meta"
+  [ -n "$role" ] && meta_set "$w" role "$role"
 
   # Own systemd scope (own cgroup): setsid alone leaves the worker in the caller's cgroup,
   # so a killed/timed-out caller took it down with it (lost worker, 2026-12-08).
@@ -194,7 +202,12 @@ cmd_exec() {
 }
 
 # True when the final result of a review carries "VERDICT: CLEAN" (tool output is ignored).
+# BugHunter role: the verdict comes from gitguardex's validator, never from the model's own claim.
 review_clean() {
+  case "$(meta_get "$1" role)" in
+    bughunter) fcc-bughunter verdict "$1/diff.patch" "$1/out.json" >/dev/null 2>&1; return ;;
+    bughunter-truncated) fcc-bughunter verdict "$1/diff.patch" "$1/out.json" --truncated >/dev/null 2>&1; return ;;
+  esac
   grep -a '"type":"result"' "$1/out.json" 2>/dev/null | tail -1 | grep -q 'VERDICT: CLEAN'
 }
 
@@ -317,6 +330,8 @@ $task" < /dev/null > "$w/out.json" 2>> "$w/stderr.log" &
     local rc=0; last_result_ok "$w/out.json" || rc=$?
     # A review that reached a verdict is complete even if it probed a denied command.
     if [ "$rc" -eq 2 ] && [ "$(meta_get "$w" kind)" = review ] && grep -aqE 'VERDICT: (CLEAN|BLOCKED)' "$w/out.json"; then rc=0; fi
+    # BugHunter reviews the diff in its prompt and is told to use no tools: zero calls is correct.
+    case "$(meta_get "$w" role)" in bughunter*) [ "$rc" -eq 3 ] && rc=0 ;; esac
     if [ "$ATTEMPT_CODE" -ne 0 ] || [ "$rc" -eq 1 ]; then ATTEMPT_REASON=failed
     elif [ "$rc" -eq 2 ]; then meta_set "$w" denied_calls "$(grep -a '"type":"result"' "$w/out.json" | tail -1 | python3 -c 'import json,sys; print(len(json.loads(sys.stdin.read()).get("permission_denials") or []))' 2>/dev/null)"
     elif [ "$rc" -eq 3 ]; then ATTEMPT_REASON=notools; fi
@@ -700,19 +715,43 @@ raw=open(sys.argv[1]).read().strip()
 try:
     d=json.loads(raw.splitlines()[-1]); print(d.get("result","")); print("\n[turns=%s duration=%ss error=%s]"%(d.get("num_turns"),round((d.get("duration_ms") or 0)/1000),d.get("is_error")))
 except Exception: print(raw[-2000:] or "(no output yet)")' "$w/out.json"
+  local role; role=$(meta_get "$w" role)
+  if [ -f "$w/exit" ] && [[ "$role" == bughunter* ]]; then
+    echo; echo "--- validated by gitguardex ---"
+    fcc-bughunter verdict "$w/diff.patch" "$w/out.json" $( [ "$role" = bughunter-truncated ] && echo --truncated ) || true
+  fi
 }
 
 # Read-only code review of a branch diff on the free models (Codex-quota fallback).
 cmd_review() {
-  local OPTIND=1 dir="" base="origin/main" focus="" timeout=1200 extra=""
-  while getopts "d:b:f:t:x:" opt; do
+  local OPTIND=1 dir="" base="origin/main" focus="" timeout=1200 extra="" role=${FCC_REVIEW_ROLE:-bughunter}
+  while getopts "d:b:f:t:x:r:" opt; do
     case $opt in
       d) dir=$OPTARG ;; b) base=$OPTARG ;; f) focus=$OPTARG ;; t) timeout=$OPTARG ;; x) extra=$OPTARG ;;
+      r) role=$OPTARG ;;
       *) die "bad option" ;;
     esac
   done
   [ -n "$dir" ] && [ -d "$dir" ] || die "-d DIR (git checkout/worktree) required"
   git -C "$dir" rev-parse --verify -q "$base" >/dev/null || die "base ref $base not found in $dir"
+  case "$role" in
+    bughunter)
+      command -v fcc-bughunter >/dev/null || die "fcc-bughunter not found"
+      fcc-bughunter which >/dev/null || die "gitguardex bug-hunter.js not found (install gx or set GUARDEX_BUG_HUNTER_JS)"
+      [ -z "$focus$extra" ] || echo "fcc-worker: -f/-x are ignored by the bughunter role (diff-only review)" >&2
+      local tmp; tmp=$(mktemp -d "$ROOT/.bughunter.XXXXXX")
+      git -C "$dir" -c core.quotepath=off diff --no-ext-diff --no-textconv --no-color "$base...HEAD" > "$tmp/diff.patch" \
+        || { rm -rf "$tmp"; die "git diff $base...HEAD failed in $dir"; }
+      [ -s "$tmp/diff.patch" ] || { rm -rf "$tmp"; die "no changes on HEAD vs $base in $dir"; }
+      local cut; cut=$(fcc-bughunter prompt "$tmp/diff.patch" "$tmp/prompt.txt") || { rm -rf "$tmp"; die "fcc-bughunter prompt failed"; }
+      local r=bughunter; [ "$cut" = truncated ] && r=bughunter-truncated
+      # Read tools only satisfy --allowedTools; the gitguardex prompt forbids using any.
+      local id; id=$(cmd_run -n bughunter -k review -d "$dir" -t "$timeout" -a "Read,Glob,Grep" \
+        -P "$tmp/prompt.txt" -D "$tmp/diff.patch" -R "$r")
+      rm -rf "$tmp"; printf '%s\n' "$id"; return ;;
+    classic) ;;
+    *) die "-r must be bughunter or classic" ;;
+  esac
   local prompt="Review the changes on the current branch against $base for correctness bugs and safety.
 Run: git diff $base...HEAD  (and git log --oneline $base..HEAD). Read any file you need for context.
 ${extra:+Files outside the repo that the change depends on are readable under: $extra

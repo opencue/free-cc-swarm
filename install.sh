@@ -95,7 +95,7 @@ fi
 # ---------------------------------------------------------------- 3. scripts
 step "Worker scripts → $BIN"
 mkdir -p "$BIN"
-for f in fcc-worker fcc-diag claude-fcc-hud fcc-serverstate fcc-statusline; do install -m 755 "$HERE/bin/$f" "$BIN/$f"; done
+for f in fcc-worker fcc-bughunter fcc-diag claude-fcc-hud fcc-serverstate fcc-statusline; do install -m 755 "$HERE/bin/$f" "$BIN/$f"; done
 ok "fcc-worker fcc-diag claude-fcc-hud fcc-serverstate fcc-statusline"
 case ":$PATH:" in *":$BIN:"*) ;; *) warn "$BIN is not on PATH — add it to your shell profile" ;; esac
 
