@@ -13,7 +13,8 @@
 #                                # (all lines are checked before any worker starts; prints KIND NAME ID)
 #   fcc-worker review -d DIR [-b BASE] [-f FOCUS] [-t SECONDS] [-x EXTRA_DIR] [-r bughunter|classic]
 #                                # read-only review of DIR's branch vs BASE (origin/main)
-#                                # -r bughunter (default): GitGuardex BugHunter role — prompt and
+#                                # -r auto (default): bughunter when gitguardex is installed, else classic
+#                                # -r bughunter: GitGuardex BugHunter role — prompt and
 #                                #   finding validator from gitguardex's bug-hunter.js (fcc-bughunter);
 #                                #   CLEAN only when no anchored finding, like the gx --gate-review gate
 #                                # -r classic: the older tool-using review prompt
@@ -724,7 +725,7 @@ except Exception: print(raw[-2000:] or "(no output yet)")' "$w/out.json"
 
 # Read-only code review of a branch diff on the free models (Codex-quota fallback).
 cmd_review() {
-  local OPTIND=1 dir="" base="origin/main" focus="" timeout=1200 extra="" role=${FCC_REVIEW_ROLE:-bughunter}
+  local OPTIND=1 dir="" base="origin/main" focus="" timeout=1200 extra="" role=${FCC_REVIEW_ROLE:-auto}
   while getopts "d:b:f:t:x:r:" opt; do
     case $opt in
       d) dir=$OPTARG ;; b) base=$OPTARG ;; f) focus=$OPTARG ;; t) timeout=$OPTARG ;; x) extra=$OPTARG ;;
@@ -734,6 +735,10 @@ cmd_review() {
   done
   [ -n "$dir" ] && [ -d "$dir" ] || die "-d DIR (git checkout/worktree) required"
   git -C "$dir" rev-parse --verify -q "$base" >/dev/null || die "base ref $base not found in $dir"
+  if [ "$role" = auto ]; then   # BugHunter when gitguardex is installed, else the classic review
+    if command -v fcc-bughunter >/dev/null && fcc-bughunter which >/dev/null 2>&1; then role=bughunter
+    else role=classic; echo "fcc-worker: gitguardex not found (npm i -g @imdeadpool/guardex) — classic review" >&2; fi
+  fi
   case "$role" in
     bughunter)
       command -v fcc-bughunter >/dev/null || die "fcc-bughunter not found"
@@ -750,7 +755,7 @@ cmd_review() {
         -P "$tmp/prompt.txt" -D "$tmp/diff.patch" -R "$r") || { rm -rf "$tmp"; exit 2; }
       rm -rf "$tmp"; printf '%s\n' "$id"; return ;;
     classic) ;;
-    *) die "-r must be bughunter or classic" ;;
+    *) die "-r must be bughunter, classic or auto" ;;
   esac
   local prompt="Review the changes on the current branch against $base for correctness bugs and safety.
 Run: git diff $base...HEAD  (and git log --oneline $base..HEAD). Read any file you need for context.

@@ -96,7 +96,12 @@ fi
 step "Worker scripts → $BIN"
 mkdir -p "$BIN"
 for f in fcc-worker fcc-bughunter fcc-diag claude-fcc-hud fcc-serverstate fcc-statusline; do install -m 755 "$HERE/bin/$f" "$BIN/$f"; done
-ok "fcc-worker fcc-diag claude-fcc-hud fcc-serverstate fcc-statusline"
+ok "fcc-worker fcc-bughunter fcc-diag claude-fcc-hud fcc-serverstate fcc-statusline"
+if "$BIN/fcc-bughunter" which >/dev/null 2>&1; then
+  ok "fcc-worker review: GitGuardex BugHunter role (gitguardex found)"
+else
+  warn "gitguardex not found: fcc-worker review uses the classic prompt. For the BugHunter role: npm i -g @imdeadpool/guardex"
+fi
 case ":$PATH:" in *":$BIN:"*) ;; *) warn "$BIN is not on PATH — add it to your shell profile" ;; esac
 
 # ---------------------------------------------------------------- 4. provider keys
