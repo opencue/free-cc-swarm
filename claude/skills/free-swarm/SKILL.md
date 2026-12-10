@@ -137,10 +137,17 @@ When a review is due and Codex is out of quota, run it on the free models before
 falling back to a Claude reviewer:
 
 ```bash
-fcc-worker review -d <worktree> -b origin/main [-f "<focus>"] [-t 1200]
+fcc-worker review -d <worktree> -b origin/main [-t 1200]               # BugHunter (default)
+fcc-worker review -d <worktree> -b origin/main -r classic [-f "<focus>"]
 ```
 
-Read-only (`Read,Glob,Grep` + `git diff/log/show`). The result ends with
+The default role is the GitGuardex BugHunter: `fcc-bughunter` builds the prompt from gitguardex's
+`src/review/bug-hunter.js` (installed gx first, `GUARDEX_BUG_HUNTER_JS` overrides), the worker reviews
+only the diff, and the same validator decides the verdict: any finding anchored to a changed line, an
+unparseable answer or a truncated diff is BLOCKED, as with `gx --gate-review`. A non-clean free review
+is confirmed by Claude. `fcc-worker result <id>` ends with the validated findings.
+
+The classic role is read-only (`Read,Glob,Grep` + `git diff/log/show`). The result ends with
 `VERDICT: CLEAN` or `VERDICT: BLOCKED`; treat any CRITICAL/HIGH finding as blocking,
 verify each finding against the code before acting on it, and use a Claude reviewer
 only if FCC is unavailable or its review fails.

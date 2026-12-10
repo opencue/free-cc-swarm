@@ -150,7 +150,7 @@ fcc-worker msg ID|all "text"       # steer a running worker
 fcc-worker stop ID|all             # stop, no takeover
 fcc-worker takeover ID|all         # hand to Claude now
 fcc-worker retry ID [-m claude]
-fcc-worker review -d WORKTREE -b origin/main [-f focus]
+fcc-worker review -d WORKTREE -b origin/main [-r bughunter|classic]  # default: GitGuardex BugHunter
 fcc-worker diag [--auto]           # server, load, errors, per-model health
 ```
 
