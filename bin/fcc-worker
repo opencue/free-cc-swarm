@@ -157,13 +157,13 @@ cmd_exec() {
   fi
   [ "$lane" = claude ] && meta_set "$w" phase claude
   run_attempt "$w" "$lane" "$timeout" "$model" "$allow" "$adddir"; reason=$ATTEMPT_REASON
-  [ "$lane" = fcc ] && case "$reason" in stalled|timeout|failed|notools|nowrites) stall_diag "$w" "$reason" ;; esac
+  [ "$lane" = fcc ] && case "$reason" in stalled|thinking|timeout|failed|notools|nowrites) stall_diag "$w" "$reason" ;; esac
   # Another free model first (FCC_FREE_RETRIES, default 1; not for a pinned -m model), then Claude.
   local tries=${FCC_FREE_RETRIES:-1} used="$model" next
   [[ "$tries" =~ ^[0-9]+$ ]] || tries=1
   [ "$(meta_get "$w" pinned)" = 1 ] && tries=0
   while [ "$lane" = fcc ] && [ "$tries" -gt 0 ] && [ "$takeover" != off ] &&
-        case "$reason" in stalled|timeout|failed|notools|nowrites) true ;; *) false ;; esac; do
+        case "$reason" in stalled|thinking|timeout|failed|notools|nowrites) true ;; *) false ;; esac; do
     tries=$((tries - 1))
     next=$(candidates $used | awk '{print $1}')
     [ -n "$next" ] || break
@@ -178,7 +178,7 @@ cmd_exec() {
     fi
     model=$(meta_get "$w" model)
     run_attempt "$w" fcc "$timeout" "$model" "$allow" "$adddir"; reason=$ATTEMPT_REASON
-    case "$reason" in stalled|timeout|failed|notools|nowrites) stall_diag "$w" "$reason" ;; esac
+    case "$reason" in stalled|thinking|timeout|failed|notools|nowrites) stall_diag "$w" "$reason" ;; esac
   done
   # Review: a BLOCKED (or verdict-less) free review is confirmed by Claude — after any retry.
   if [ "$lane" = fcc ] && [ -z "$reason" ] && [ "$kind" = review ] && ! review_clean "$w"; then
@@ -195,7 +195,7 @@ cmd_exec() {
   case "$reason" in
     "") echo 0 > "$w/exit" ;;
     timeout) echo 124 > "$w/exit" ;;
-    stalled) echo 125 > "$w/exit" ;;
+    stalled|thinking) echo 125 > "$w/exit" ;;
     denied) echo 126 > "$w/exit" ;;
     stopped) echo 130 > "$w/exit" ;;
     *) [ "${ATTEMPT_CODE:-1}" -ne 0 ] && echo "$ATTEMPT_CODE" > "$w/exit" || echo 1 > "$w/exit" ;;
@@ -217,7 +217,9 @@ json_user_msg() {
   python3 -c 'import json,sys; print(json.dumps({"type":"user","message":{"role":"user","content":sys.stdin.read()}}))'
 }
 
-# One supervised run. Sets ATTEMPT_REASON ("" ok | timeout | stalled | failed) and ATTEMPT_CODE.
+# One supervised run. Sets ATTEMPT_REASON ("" ok | timeout | stalled | thinking | failed) and ATTEMPT_CODE.
+# thinking: a free model streamed only reasoning for FCC_THINK_STALL s (default 180, 0 = off) — no
+# text, no tool call. The output keeps growing, so the mtime stall check alone never fires.
 # Kills the whole process group on timeout, or when out.json gets no new event for
 # FCC_STALL seconds (default 150) — a stuck free model is handed to Claude instead of waiting.
 run_attempt() {
@@ -293,6 +295,9 @@ $task" < /dev/null > "$w/out.json" 2>> "$w/stderr.log" &
   fi
   echo "$child" > "$w/child"
   start=$(date +%s)
+  local think_stall=${FCC_THINK_STALL:-180} progress=$start off=0 size hit think think_at=0
+  [[ "$think_stall" =~ ^[0-9]+$ ]] || think_stall=180
+  { [ "$lane" = fcc ] && [ "$codex" = 0 ]; } || think_stall=0   # codex --json has no thinking deltas
   ATTEMPT_REASON=""; ATTEMPT_CODE=0
   while kill -0 "$child" 2>/dev/null; do
     sleep 2
@@ -301,6 +306,21 @@ $task" < /dev/null > "$w/out.json" 2>> "$w/stderr.log" &
     elif [ -f "$w/ctl.takeover" ] && [ "$lane" = fcc ]; then ATTEMPT_REASON=manual; rm -f "$w/ctl.takeover"
     elif [ $((now - start)) -ge "$timeout" ]; then ATTEMPT_REASON=timeout
     elif [ $((now - last)) -ge "$stall" ]; then ATTEMPT_REASON=stalled
+    elif [ "$think_stall" -gt 0 ]; then
+      # Progress = anything but reasoning: answer text, a tool call or its result, the final result.
+      # Only whole new lines are scanned (no overlap, no half-written event).
+      size=$(stat -c %s "$w/out.json" 2>/dev/null || echo 0)
+      if [ "$size" -gt "$off" ]; then
+        read -r off hit think < <(python3 -c 'import re,sys
+f=open(sys.argv[1],"rb"); o=int(sys.argv[2]); f.seek(o); b=f.read(); i=b.rfind(b"\n")+1; b=b[:i]
+hit=re.search(rb"\"(text_delta|input_json_delta|tool_use|tool_result)\"|\"type\":\"(user|result)\"", b)
+think=re.search(rb"\"thinking_delta\"|\"type\":\"thinking\"", b)
+print(o+i, 1 if hit else 0, 1 if think else 0)' "$w/out.json" "$off" 2>/dev/null || echo "$off 0 0")
+        if [ "$hit" = 1 ]; then progress=$now; think_at=0; elif [ "$think" = 1 ]; then think_at=$now; fi
+      fi
+      # Reasoning seen since the last progress and still arriving (last 30 s): a reasoning loop.
+      # Other events (system, hooks, rate limits) and silent tool runs never count.
+      [ "$think_at" -gt 0 ] && [ $((now - think_at)) -lt 30 ] && [ $((now - progress)) -ge "$think_stall" ] && ATTEMPT_REASON=thinking
     fi
     if [ "$fd7" = open ]; then
       if [ -s "$w/inbox" ]; then
@@ -424,7 +444,10 @@ timeouts = sum(1 for r in set(rid_timeouts) if rid_prov.get(r) == prov)  # only 
 mine = stats.get(prov, collections.Counter())
 bad = sum(v for k, v in mine.items() if k == "429" or k.startswith("5"))
 good = mine.get("200", 0)
-if bad and bad >= good:
+if reason == "thinking":
+    verdict = f"a modell csak gondolkodott, nem válaszolt és nem hívott eszközt"
+    cool = True
+elif bad and bad >= good:
     verdict = f"{prov} korlátoz/hibázik ({', '.join(f'{k}×{v}' for k, v in mine.most_common(3))})"
     cool = False  # provider-wide limits: the adaptive slot cap handles it; cooling would pile load elsewhere
 elif sum(1 for d in os.listdir(os.path.dirname(w)) if os.path.exists(os.path.join(os.path.dirname(w), d, "active")) and not os.path.exists(os.path.join(os.path.dirname(w), d, "exit")) and open(os.path.join(os.path.dirname(w), d, "meta")).read().count(f"model={prov}/")) > conc:

@@ -8,7 +8,7 @@ workers on free models (NVIDIA NIM, OpenRouter, Cerebras), with automatic fallba
 - Launch: `fcc-worker run -n <name> -d <dir> -a read|write -t <sec> [-m claude|<model>] "<task>"`
   (`read` = full shell incl. tests/builds but told not to edit; `write` = + Edit/Write, only in a worktree or
   scratch dir). Models are routed round-robin over the healthy ones (`fcc-diag --auto`).
-- A free worker that fails, stalls 150 s or does no real work is handed to Claude automatically,
+- A free worker that fails, stalls 150 s, only reasons for 180 s (`FCC_THINK_STALL`) or does no real work is handed to Claude automatically,
   with a handoff note of what it already did (`-F off` disables). `-m claude` = real Claude worker.
 - `-e codex` runs the free attempt as Codex CLI (`fcc-codex exec`, lean `~/.fcc/codex-home`) instead of
   Claude Code: same routing, retries and Claude takeover, shows as `Codex · <model>`; no `msg`. A pinned `-m` FCC does not list is rejected.
