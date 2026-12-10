@@ -23,7 +23,7 @@ QUIET_WARN = 90  # seconds without a new stream event → show a stall warning
 VERBS = {"Read": "olvas", "Edit": "ír", "MultiEdit": "ír", "Write": "ír", "NotebookEdit": "ír",
          "Bash": "futtat", "Grep": "keres", "Glob": "keres", "WebFetch": "web", "WebSearch": "web",
          "TodoWrite": "tervez"}
-REASONS = {"timeout": "időtúllépés", "stalled": "elakadt", "failed": "hiba", "review": "review-ellenőrzés", "nofree": "nincs élő ingyenes modell", "denied": "tiltott eszköz", "notools": "nem hívott eszközt", "nowrites": "nem írt fájlt", "manual": "kézi átvétel"}
+REASONS = {"timeout": "időtúllépés", "stalled": "elakadt", "thinking": "csak gondolkodott", "failed": "hiba", "review": "review-ellenőrzés", "nofree": "nincs élő ingyenes modell", "denied": "tiltott eszköz", "notools": "nem hívott eszközt", "nowrites": "nem írt fájlt", "manual": "kézi átvétel"}
 
 try:
     session = json.load(sys.stdin).get("session_id")
@@ -72,6 +72,7 @@ def ui_lang():
 
 LANG = ui_lang()
 EN = [  # Hungarian source text -> English (longest first)
+    ("a modell csak gondolkodott, nem válaszolt és nem hívott eszközt", "model only reasoned: no answer, no tool call"),
     ("végrehajtja: olvas ", "reading "),
     ("végrehajtja: web ", "fetching "),
     (" (tiltva)", " (denied)"),
@@ -100,6 +101,7 @@ EN = [  # Hungarian source text -> English (longest first)
     ("kézi átvétel", "manual"),
     ("időtúllépés", "timeout"),
     ("elakadt", "stalled"),
+    ("csak gondolkodott", "thinking loop"),
     ("átvétel oka: ", "takeover: "),
     ("váltás oka (", "switched from ("),
     ("eszközt hív: ", "calling "),
