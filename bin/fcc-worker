@@ -295,7 +295,7 @@ $task" < /dev/null > "$w/out.json" 2>> "$w/stderr.log" &
   fi
   echo "$child" > "$w/child"
   start=$(date +%s)
-  local think_stall=${FCC_THINK_STALL:-180} progress=$start off=0 size
+  local think_stall=${FCC_THINK_STALL:-180} progress=$start off=0 size hit grew=0
   [[ "$think_stall" =~ ^[0-9]+$ ]] || think_stall=180
   { [ "$lane" = fcc ] && [ "$codex" = 0 ]; } || think_stall=0   # codex --json has no thinking deltas
   ATTEMPT_REASON=""; ATTEMPT_CODE=0
@@ -308,13 +308,17 @@ $task" < /dev/null > "$w/out.json" 2>> "$w/stderr.log" &
     elif [ $((now - last)) -ge "$stall" ]; then ATTEMPT_REASON=stalled
     elif [ "$think_stall" -gt 0 ]; then
       # Progress = anything but reasoning: answer text, a tool call or its result, the final result.
+      # Only whole new lines are scanned (no overlap, no half-written event).
       size=$(stat -c %s "$w/out.json" 2>/dev/null || echo 0)
-      if [ "$size" -gt "$off" ]; then   # rescan 512 bytes back: a marker may straddle two reads
-        tail -c +$(( off > 512 ? off - 511 : 1 )) "$w/out.json" 2>/dev/null | head -c $(( size - (off > 512 ? off - 512 : 0) )) |
-          grep -aqE '"(text_delta|input_json_delta|tool_use|tool_result)"|"type":"(user|result)"' && progress=$now
-        off=$size
+      if [ "$size" -gt "$off" ]; then
+        read -r off hit < <(python3 -c 'import re,sys
+f=open(sys.argv[1],"rb"); o=int(sys.argv[2]); f.seek(o); b=f.read(); i=b.rfind(b"\n")+1
+print(o+i, 1 if re.search(rb"\"(text_delta|input_json_delta|tool_use|tool_result)\"|\"type\":\"(user|result)\"", b[:i]) else 0)' "$w/out.json" "$off" 2>/dev/null || echo "$off 0")
+        if [ "$hit" = 1 ]; then progress=$now; grew=0; else grew=1; fi
       fi
-      [ $((now - progress)) -ge "$think_stall" ] && ATTEMPT_REASON=thinking
+      # Output arrived since the last progress and is still arriving (last 30 s), yet none of it is
+      # progress: reasoning. A long tool run writes nothing and is left to the mtime stall check.
+      [ "$grew" = 1 ] && [ $((now - progress)) -ge "$think_stall" ] && [ $((now - last)) -lt 30 ] && ATTEMPT_REASON=thinking
     fi
     if [ "$fd7" = open ]; then
       if [ -s "$w/inbox" ]; then
